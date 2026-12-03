@@ -85,18 +85,15 @@ struct DayView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("التقويم الدراسي")
-                        if store.settings.notifyStart || store.settings.notifyEnd {
-                            let paused = store.settings.isPaused
-                            Button { withAnimation(.easeInOut(duration: 0.2)) { store.togglePauseToday() } } label: {
-                                Image(systemName: paused ? "bell.slash.fill" : "bell.fill")
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .foregroundColor(paused ? .white : Theme.fg)
-                                    .frame(width: 42, height: 42)
-                                    .background(Circle().fill(paused ? Color.red : Theme.surface2))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(paused ? "إعادة الإشعارات" : "إيقاف إشعارات اليوم")
+                        Button { withAnimation(.easeInOut(duration: 0.2)) { store.togglePauseToday() } } label: {
+                            Image(systemName: store.settings.isPaused ? "bell.slash.fill" : "bell.fill")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundColor(store.settings.isPaused ? .white : Theme.fg)
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(store.settings.isPaused ? Color.red : Theme.surface2))
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(store.settings.isPaused ? "إلغاء الغياب" : "غياب اليوم")
                     }
                     ZStack {
                         DayStrip(selectedDay: dayBinding, today: today, ref: refDate)
