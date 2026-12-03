@@ -45,6 +45,13 @@ final class Store: ObservableObject {
         save()
     }
 
+    /// زر الغياب في صفحة اليوم: يوقف إشعارات اليوم، أو يعيدها إن كانت موقوفة.
+    func togglePauseToday() {
+        var new = settings
+        new.pausedUntil = settings.isPaused ? nil : Weekdays.calendar.startOfDay(for: Date())
+        updateSettings(new)
+    }
+
     /// تُستدعى عند فتح التطبيق، لأن الإشعارات مجدولة لأيام محددة قادمة.
     func refreshNotifications() {
         Notifier.shared.reschedule(items: items, settings: settings, isExample: isExample)

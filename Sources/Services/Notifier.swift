@@ -66,6 +66,7 @@ final class Notifier {
         outer: for offset in 0..<21 {
             guard let date = cal.date(byAdding: .day, value: offset, to: today) else { continue }
             guard SchoolCalendar.isStudyDay(date) else { continue }
+            if let p = settings.pausedUntil, date <= cal.startOfDay(for: p) { continue }
             let wd = Weekdays.weekday(of: date)
             for e in events.filter({ $0.weekday == wd && $0.minute >= 0 }).sorted(by: { $0.minute < $1.minute }) {
                 guard let fire = cal.date(byAdding: .minute, value: e.minute, to: date), fire > now else { continue }

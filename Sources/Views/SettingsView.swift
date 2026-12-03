@@ -154,6 +154,16 @@ struct SettingsView: View {
                     Toggle(isOn: notifyBinding(\.notifyEnd)) {
                         label("تنبيه قبل انتهاء الحصة بـ٥ دقائق", "hourglass.bottomhalf.filled", SubjectColor.purple.main)
                     }
+                    Toggle(isOn: pausedBinding) {
+                        label("إيقاف الإشعارات مؤقتًا", "bell.slash.fill", .red)
+                    }
+                    if s.isPaused {
+                        DatePicker(selection: pausedDateBinding, in: Weekdays.calendar.startOfDay(for: Date())...,
+                                   displayedComponents: .date) {
+                            label("حتى", "calendar", Theme.deepBrown)
+                        }
+                        .frame(height: 30)
+                    }
                 }
 
                 Section(header: SectionTitle("النسخ الاحتياطي")) {
@@ -383,6 +393,20 @@ struct SettingsView: View {
                     }
                 }
             }
+        )
+    }
+
+    private var pausedBinding: Binding<Bool> {
+        Binding(
+            get: { s.isPaused },
+            set: { on in s.pausedUntil = on ? Weekdays.calendar.startOfDay(for: Date()) : nil }
+        )
+    }
+
+    private var pausedDateBinding: Binding<Date> {
+        Binding(
+            get: { s.pausedUntil ?? Date() },
+            set: { s.pausedUntil = Weekdays.calendar.startOfDay(for: $0) }
         )
     }
 

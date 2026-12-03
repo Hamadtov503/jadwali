@@ -89,12 +89,20 @@ struct SchoolSettings: Codable, Equatable {
     var dayPeriods: [String: Int] = [:]
     var notifyStart = false
     var notifyEnd = false
+    /// الإشعارات موقوفة حتى نهاية هذا اليوم (للغياب).
+    var pausedUntil: Date? = nil
+
+    /// الإشعارات موقوفة الآن.
+    var isPaused: Bool {
+        guard let p = pausedUntil else { return false }
+        return Weekdays.calendar.startOfDay(for: p) >= Weekdays.calendar.startOfDay(for: Date())
+    }
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case dayStart, periodsPerDay, periodLength, passing, hasBreak, breakAfter, breakLength
-        case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd
+        case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd, pausedUntil
     }
 
     /// يقرأ الإعدادات القديمة التي لا تحوي الحقول الجديدة.
@@ -114,6 +122,7 @@ struct SchoolSettings: Codable, Equatable {
         dayPeriods = try c.decodeIfPresent([String: Int].self, forKey: .dayPeriods) ?? [:]
         notifyStart = try c.decodeIfPresent(Bool.self, forKey: .notifyStart) ?? false
         notifyEnd = try c.decodeIfPresent(Bool.self, forKey: .notifyEnd) ?? false
+        pausedUntil = try c.decodeIfPresent(Date.self, forKey: .pausedUntil)
     }
 
     /// عدد حصص يوم معيّن.
