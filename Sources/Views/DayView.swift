@@ -62,7 +62,15 @@ struct DayView: View {
             let now = Weekdays.minutes(of: context.date)
             let items = store.classes(on: selectedDay)
             let isToday = selectedDay == today
-            let holiday = SchoolCalendar.holiday(on: Weekdays.date(of: selectedDay, from: refDate))
+            let shownDate = Weekdays.date(of: selectedDay, from: refDate)
+            let holiday = SchoolCalendar.holiday(on: shownDate)
+            // يوم غياب: الإشعارات موقوفة ويشمل هذا التاريخ.
+            let resting: Bool = {
+                guard let p = store.settings.pausedUntil else { return false }
+                let cal = Weekdays.calendar
+                let d = cal.startOfDay(for: shownDate)
+                return d >= cal.startOfDay(for: context.date) && d <= cal.startOfDay(for: p)
+            }()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -100,10 +108,22 @@ struct DayView: View {
 
                     ZStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 16) {
-                    if isToday && holiday == nil {
+                    if isToday && holiday == nil && !resting {
                         AlertBanners(items: items, now: now)
                     }
-                    if let h = holiday {
+                    if resting && holiday == nil && store.isSchoolDay(selectedDay) {
+                        VStack(spacing: 10) {
+                            Image(systemName: "cup.and.saucer.fill")
+                                .font(.system(size: 38))
+                                .foregroundColor(Theme.orange)
+                            Text(isToday ? "راحة اليوم" : "راحة")
+                                .font(.system(.title3, design: .rounded).weight(.semibold))
+                                .foregroundColor(Theme.fg)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 40)
+                        .card()
+                    } else if let h = holiday {
                         VStack(spacing: 10) {
                             Image(systemName: "beach.umbrella.fill")
                                 .font(.system(size: 38))
