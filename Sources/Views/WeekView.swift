@@ -104,15 +104,26 @@ struct WeekView: View {
                     }
 
                     if !store.items.isEmpty && !store.isExample {
-                        Button(action: onClear) {
-                            Label("إفراغ الجدول", systemImage: "trash")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(.red)
-                                .padding(.horizontal, 22)
-                                .padding(.vertical, 11)
-                                .background(Capsule().fill(Theme.onBg.opacity(0.08)))
+                        HStack(spacing: 10) {
+                            Button { TimetablePrinter.share(store: store) } label: {
+                                Label("طباعة", systemImage: "printer")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(Theme.onBg)
+                                    .padding(.horizontal, 22)
+                                    .padding(.vertical, 11)
+                                    .background(Capsule().fill(Theme.onBg.opacity(0.08)))
+                            }
+                            .buttonStyle(.plain)
+                            Button(action: onClear) {
+                                Label("إفراغ الجدول", systemImage: "trash")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.red)
+                                    .padding(.horizontal, 22)
+                                    .padding(.vertical, 11)
+                                    .background(Capsule().fill(Theme.onBg.opacity(0.08)))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                         .padding(.top, 16)
                     }
 
