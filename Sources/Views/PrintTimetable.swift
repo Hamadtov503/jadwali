@@ -1,5 +1,14 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
+
+struct PDFFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.pdf] }
+    var data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
 
 /// صفحة الطباعة: الجدول بالعرض على ورقة A4، الحصص أعمدة والأيام صفوف.
 struct PrintableTimetable: View {
@@ -199,16 +208,30 @@ struct PrintableTimetable: View {
 enum TimetablePrinter {
     /// يفتح صفحة خيارات الطباعة في iOS مباشرة. نافذة المشاركة (UIActivityViewController) تُرسم في
     /// عملية منفصلة وتظهر حروفها معكوسة، أما صفحة الطباعة فتظهر صحيحة.
+    /// يختار الطابعة ثم يطبع مباشرة، دون صفحة خيارات الطباعة التي فيها زر المشاركة (نافذته تظهر معكوسة).
     static func print(store: Store, landscape: Bool) {
         makePDF(store: store, landscape: landscape) { url in
-            let info = UIPrintInfo(dictionary: nil)
-            info.outputType = .general
-            info.jobName = "جدول الحصص"
-            info.orientation = landscape ? .landscape : .portrait
-            let pc = UIPrintInteractionController.shared
-            pc.printInfo = info
-            pc.printingItem = url
-            pc.present(animated: true)
+            let saved = UserDefaults.standard.url(forKey: "lastPrinter").map { UIPrinter(url: $0) }
+            let picker = UIPrinterPickerController(initiallySelectedPrinter: saved)
+            picker.present(animated: true) { picker, selected, _ in
+                guard selected, let printer = picker.selectedPrinter else { return }
+                UserDefaults.standard.set(printer.url, forKey: "lastPrinter")
+                let info = UIPrintInfo(dictionary: nil)
+                info.outputType = .general
+                info.jobName = "جدول الحصص"
+                info.orientation = landscape ? .landscape : .portrait
+                let pc = UIPrintInteractionController.shared
+                pc.printInfo = info
+                pc.printingItem = url
+                pc.print(to: printer)
+            }
+        }
+    }
+
+    /// ملف PDF للحفظ في «الملفات».
+    static func pdfData(store: Store, landscape: Bool, done: @escaping (Data) -> Void) {
+        makePDF(store: store, landscape: landscape) { url in
+            if let data = try? Data(contentsOf: url) { done(data) }
         }
     }
 

@@ -245,20 +245,21 @@ struct ConfirmPopup: View {
 
 /// اختيار اتجاه ورقة الطباعة.
 struct PrintChoicePopup: View {
-    var onPick: (Bool) -> Void
+    var onPrint: (Bool) -> Void
+    var onSave: (Bool) -> Void
     var onDismissed: () -> Void
+    @State private var landscape = true
 
     var body: some View {
         PopupShell(onDismissed: onDismissed) { close in
             VStack(spacing: 16) {
-                Image(systemName: "printer.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 52, height: 52)
-                    .background(Circle().fill(Theme.deepBrown))
                 HStack(spacing: 12) {
-                    option("أفقي", icon: "rectangle", landscape: true, close: close)
-                    option("عمودي", icon: "rectangle.portrait", landscape: false, close: close)
+                    option("أفقي", icon: "rectangle", value: true)
+                    option("عمودي", icon: "rectangle.portrait", value: false)
+                }
+                HStack(spacing: 12) {
+                    action("طباعة", icon: "printer.fill") { close { onPrint(landscape) } }
+                    action("حفظ PDF", icon: "square.and.arrow.down.fill") { close { onSave(landscape) } }
                 }
             }
             .padding(20)
@@ -267,22 +268,36 @@ struct PrintChoicePopup: View {
                     .fill(Theme.surface)
                     .shadow(color: Color.black.opacity(0.18), radius: 24, x: 0, y: 10)
             )
-            .padding(.horizontal, 44)
+            .padding(.horizontal, 36)
         }
     }
 
-    private func option(_ title: String, icon: String, landscape: Bool, close: @escaping PopupClose) -> some View {
-        Button { close { onPick(landscape) } } label: {
+    private func option(_ title: String, icon: String, value: Bool) -> some View {
+        let on = landscape == value
+        return Button { landscape = value } label: {
             VStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 30, weight: .regular))
                 Text(title)
                     .font(.subheadline.weight(.semibold))
             }
-            .foregroundColor(Theme.fg)
+            .foregroundColor(on ? .white : Theme.fg)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? Theme.deepBrown : Theme.surface2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func action(_ title: String, icon: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(Theme.fg)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
         }
         .buttonStyle(.plain)
     }

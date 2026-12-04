@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum ViewMode: String, CaseIterable, Identifiable {
     case day, week
@@ -23,6 +24,8 @@ struct RootView: View {
     @State private var showCalendar = false
     @State private var confirmClear = false
     @State private var choosePrint = false
+    @State private var exportingPDF = false
+    @State private var pdfFile = PDFFile(data: Data())
     @AppStorage("userName") private var userName = ""
     @Namespace private var modeNS
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -68,8 +71,14 @@ struct RootView: View {
             }
 
             if choosePrint {
-                PrintChoicePopup(onPick: { landscape in
+                PrintChoicePopup(onPrint: { landscape in
                                      TimetablePrinter.print(store: store, landscape: landscape)
+                                 },
+                                 onSave: { landscape in
+                                     TimetablePrinter.pdfData(store: store, landscape: landscape) { data in
+                                         pdfFile = PDFFile(data: data)
+                                         exportingPDF = true
+                                     }
                                  },
                                  onDismissed: { choosePrint = false })
                     .zIndex(2)
@@ -117,6 +126,8 @@ struct RootView: View {
                     .accentColor(Theme.deepBrown)
             }
         )
+        .fileExporter(isPresented: $exportingPDF, document: pdfFile,
+                      contentType: .pdf, defaultFilename: "جدول الحصص") { _ in }
         .sheet(item: $editing) { target in
             EditorView(target: target)
                 .environmentObject(store)
