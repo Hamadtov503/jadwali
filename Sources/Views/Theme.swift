@@ -236,3 +236,30 @@ func SectionTitle(_ title: String) -> some View {
         .foregroundColor(Theme.onBg)
         .textCase(nil)
 }
+
+/// يضبط اتجاه الكتابة فقط إذا اختلف عن اتجاه iOS نفسه.
+/// فرض الاتجاه الذي يستخدمه iOS أصلًا يجعل SwiftUI تقلب ما يرسمه iOS (القوائم والنوافذ) مرة ثانية فتنعكس حروفها.
+struct AppDirection: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft {
+            content
+        } else {
+            content.environment(\.layoutDirection, .rightToLeft)   // RTL-OK: يُفرض فقط إذا كان iOS باتجاه آخر
+        }
+    }
+}
+
+/// نافذة المشاركة، تُعرض كـ sheet من SwiftUI (مثل تطبيق مواعيدي).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+struct ShareItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}

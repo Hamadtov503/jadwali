@@ -26,7 +26,7 @@ struct PrintableTimetable: View {
         .padding(28)
         .frame(width: page.width, height: page.height, alignment: .topLeading)
         .background(Color.white)
-        .environment(\.layoutDirection, .rightToLeft)
+        .modifier(AppDirection())
     }
 
     private var title: some View {
@@ -197,12 +197,10 @@ struct PrintableTimetable: View {
 }
 
 enum TimetablePrinter {
-    /// يرسم الجدول في ملف PDF بالعرض ويفتح نافذة المشاركة (طباعة، حفظ في الملفات، إرسال).
-    static func share(store: Store, landscape: Bool) {
+    /// يرسم الجدول في ملف PDF ويعيد مكانه، لتعرضه الشاشة في نافذة المشاركة.
+    static func makePDF(store: Store, landscape: Bool, done: @escaping (URL) -> Void) {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first,
-              var top = window.rootViewController else { return }
-        while let p = top.presentedViewController { top = p }
+              let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first else { return }
 
         let size = PrintableTimetable.page(landscape: landscape)
         let host = UIHostingController(rootView: PrintableTimetable(store: store, landscape: landscape))
@@ -228,10 +226,7 @@ enum TimetablePrinter {
             }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("جدول الحصص.pdf")
             try? pdf.write(to: url, options: .atomic)
-
-            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            sheet.popoverPresentationController?.sourceView = top.view
-            top.present(sheet, animated: true)
+            done(url)
         }
     }
 }

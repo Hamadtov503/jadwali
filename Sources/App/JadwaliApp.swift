@@ -82,8 +82,8 @@ struct JadwaliApp: App {
         let d = UserDefaults.standard
         let wanted = "ar_SA@numbers=arab"
         if d.string(forKey: "AppleLocale") != wanted { d.set(wanted, forKey: "AppleLocale") }
-        // تثبيت لغة التطبيق كان يقلب نصوص نوافذ النظام (مثل نافذة المشاركة)، فنتركها للجهاز.
-        d.removeObject(forKey: "AppleLanguages")
+        // مثل تطبيق مواعيدي: iOS يشغّل التطبيق بالعربية (السعودية) فتتبع نوافذ النظام اتجاهه.
+        if d.stringArray(forKey: "AppleLanguages")?.first != "ar-SA" { d.set(["ar-SA"], forKey: "AppleLanguages") }
     }
 
     var body: some Scene {

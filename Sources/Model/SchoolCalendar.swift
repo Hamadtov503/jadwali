@@ -169,6 +169,11 @@ enum SchoolCalendar {
         return Fmt.ar("\(first) – \(shortDate.string(from: b))")
     }
 
+    /// «٧ ديسمبر»
+    static func dateText(_ d: Date) -> String {
+        Fmt.ar(shortDate.string(from: d))
+    }
+
     /// «من ٢٠ نوفمبر إلى ٢٨ نوفمبر»
     static func rangeText(_ s: Span) -> String {
         Fmt.ar("من \(shortDate.string(from: s.start)) إلى \(shortDate.string(from: s.end))")

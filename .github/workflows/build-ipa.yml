@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: RTL check (no iOS-drawn controls)
+        run: ./scripts/check-rtl.sh
+
       - name: Install tools
         run: brew install xcodegen ldid
 

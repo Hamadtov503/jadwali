@@ -1,0 +1,27 @@
+# جدولي — قواعد العمل
+
+تطبيق آيفون (SwiftUI، iOS 15+) بالعربية فقط. يُبنى عبر GitHub Actions (`.github/workflows/build-ipa.yml`) ويُثبَّت عبر TrollStore من الرابط الثابت:
+https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
+رقم الإصدار = `1.<رقم البناء في GitHub>`.
+
+## الاتجاه العربي (مأخوذ من تطبيق مواعيدي — لا تخالفه)
+- iOS يشغّل التطبيق بالعربية/السعودية: `AppleLanguages = ["ar-SA"]` و`AppleLocale = "ar_SA@numbers=arab"` في `JadwaliApp.init`. هذا ما يجعل كيبورد العربي يُظهر أرقامًا عربية ونوافذ النظام تتبع الاتجاه. لا تحذفهما.
+- `CFBundleDevelopmentRegion: ar` (ليس ar_SA).
+- لا تفرض `.environment(\.layoutDirection, ...)` أبدًا إلا عبر `AppDirection` (يفرضه فقط إذا كان iOS باتجاه آخر). فرض نفس اتجاه iOS يقلب ما يرسمه iOS مرة ثانية فتنعكس الحروف.
+- لا تستخدم عناصر يرسمها iOS بنفسها؛ تظهر معكوسة:
+  - alert / confirmationDialog / actionSheet → `ConfirmPopup` / `MessagePopup` (في `AssignPopup.swift`، فوق `PopupShell`).
+  - DatePicker → `Stepper` بخطوات ٥ دقائق أو أيام.
+  - Menu / Picker / contextMenu → `Chip` داخل `SimpleGrid`.
+  - NavigationLink (الانتقال بالدفع) → sheet.
+  - LazyVGrid داخل القوائم يستقبل اللمسة في المكان المعاكس → `SimpleGrid`.
+  - نافذة المشاركة: `ShareSheet` تُعرض بـ `.sheet` من SwiftUI، لا بـ `present` من UIKit.
+- `scripts/check-rtl.sh` يعمل في البناء ويوقفه عند أي من هذه. للسماح بسطر استثنائي ضع في نهايته التعليق `// RTL-OK: السبب`.
+
+## الواجهة
+- كل النصوص بالعربية الفصحى، بلا نصوص شرح داخل الواجهة. الأرقام عربية (`Fmt.n` / `Fmt.ar`).
+- الألوان في `Theme.swift`: خلفية كريمية، بطاقات أفتح، والمحدد بني غامق. ألوان الفصول في `SubjectColor`.
+- النوافذ المنبثقة: البطاقة تظهر معتمة فورًا (`PopupShell`)، وتغيير الجدول يحدث بعد إغلاق النافذة بلا حركة، حتى لا يومض.
+
+## العمل
+- كل تعديل: commit ثم push إلى `main`، ثم تابع البناء حتى ينجح، وأخبر المستخدم أن الرابط نفسه فيه التحديث مع رقم الإصدار.
+- قد تصل تحديثات من محادثات أخرى إلى `main`: اعمل `git fetch` و`rebase` قبل الدفع.

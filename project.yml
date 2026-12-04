@@ -15,7 +15,7 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: جدولي
-        CFBundleDevelopmentRegion: ar_SA
+        CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar]
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"

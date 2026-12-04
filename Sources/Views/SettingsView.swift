@@ -84,10 +84,9 @@ struct SettingsView: View {
                 }
 
                 Section(header: SectionTitle("اليوم الدراسي")) {
-                    DatePicker(selection: dayStartBinding, displayedComponents: .hourAndMinute) {
-                        label("بداية الدوام", "sunrise.fill", Theme.orange)
+                    Stepper(value: $s.dayStart, in: (5 * 60)...(12 * 60), step: 5) {
+                        row("بداية الدوام", Fmt.time(s.dayStart), "sunrise.fill", Theme.orange)
                     }
-                    .frame(height: 30)
                     Stepper(value: periodsBinding, in: 1...12) {
                         row("عدد الحصص", Fmt.n(s.periodsPerDay), "list.number", Theme.green)
                     }
@@ -158,11 +157,9 @@ struct SettingsView: View {
                         label("إيقاف الإشعارات مؤقتًا", "bell.slash.fill", .red)
                     }
                     if s.isPaused {
-                        DatePicker(selection: pausedDateBinding, in: Weekdays.calendar.startOfDay(for: Date())...,
-                                   displayedComponents: .date) {
-                            label("حتى", "calendar", Theme.deepBrown)
+                        Stepper(value: pausedDaysBinding, in: 1...60) {
+                            row("حتى", SchoolCalendar.dateText(s.pausedUntil ?? Date()), "calendar", Theme.deepBrown)
                         }
-                        .frame(height: 30)
                     }
                 }
 
@@ -217,12 +214,6 @@ struct SettingsView: View {
                 }
                     .accentColor(Theme.deepBrown)
             }
-            .alert(backupMessage ?? "", isPresented: Binding(
-                get: { backupMessage != nil },
-                set: { if !$0 { backupMessage = nil } }
-            )) {
-                Button("حسنًا", role: .cancel) {}
-            }
             .navigationTitle("الإعدادات")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -247,6 +238,11 @@ struct SettingsView: View {
             }
         }
         .navigationViewStyle(.stack)
+        .overlay(alignment: .center) {
+            if let m = backupMessage {
+                MessagePopup(text: m) { backupMessage = nil }
+            }
+        }
     }
 
     // MARK: - Helpers
@@ -403,10 +399,14 @@ struct SettingsView: View {
         )
     }
 
-    private var pausedDateBinding: Binding<Date> {
+    /// عدد أيام الغياب ابتداءً من اليوم.
+    private var pausedDaysBinding: Binding<Int> {
         Binding(
-            get: { s.pausedUntil ?? Date() },
-            set: { s.pausedUntil = Weekdays.calendar.startOfDay(for: $0) }
+            get: { max(SchoolCalendar.daysBetween(Date(), s.pausedUntil ?? Date()) + 1, 1) },
+            set: { n in
+                let today = Weekdays.calendar.startOfDay(for: Date())
+                s.pausedUntil = Weekdays.calendar.date(byAdding: .day, value: n - 1, to: today)
+            }
         )
     }
 

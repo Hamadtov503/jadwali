@@ -196,13 +196,14 @@ struct PopupShell<Card: View>: View {
 /// نافذة تأكيد بتنسيق التطبيق: «نعم» يمين و«لا» يسار.
 struct ConfirmPopup: View {
     let title: String
+    var icon: String = "trash.fill"
     var onYes: () -> Void
     var onDismissed: () -> Void
 
     var body: some View {
         PopupShell(onDismissed: onDismissed) { close in
             VStack(spacing: 18) {
-                Image(systemName: "trash.fill")
+                Image(systemName: icon)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(width: 52, height: 52)
@@ -284,5 +285,38 @@ struct PrintChoicePopup: View {
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// رسالة قصيرة بتنسيق التطبيق بدل نافذة التنبيه التي يرسمها iOS.
+struct MessagePopup: View {
+    let text: String
+    var onDismissed: () -> Void
+
+    var body: some View {
+        PopupShell(onDismissed: onDismissed) { close in
+            VStack(spacing: 16) {
+                Text(text)
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundColor(Theme.fg)
+                    .multilineTextAlignment(.center)
+                Button { close(nil) } label: {
+                    Text("حسنًا")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(Theme.fg)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(20)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Theme.surface)
+                    .shadow(color: Color.black.opacity(0.18), radius: 24, x: 0, y: 10)
+            )
+            .padding(.horizontal, 44)
+        }
     }
 }

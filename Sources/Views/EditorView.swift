@@ -70,8 +70,12 @@ struct EditorView: View {
                     }
                     .padding(.vertical, 6)
                     if item.period == nil {
-                        DatePicker("من", selection: startBinding, displayedComponents: .hourAndMinute)
-                        DatePicker("إلى", selection: endBinding, displayedComponents: .hourAndMinute)
+                        Stepper(value: startMinutes, in: 0...(23 * 60 + 55), step: 5) {
+                            HStack { Text("من"); Spacer(); Text(Fmt.time(item.start)).foregroundColor(Theme.muted) }
+                        }
+                        Stepper(value: endMinutes, in: 5...(23 * 60 + 59), step: 5) {
+                            HStack { Text("إلى"); Spacer(); Text(Fmt.time(item.end)).foregroundColor(Theme.muted) }
+                        }
                     }
                 }
 
@@ -114,15 +118,18 @@ struct EditorView: View {
                     Button("إلغاء") { dismiss() }
                 }
             }
-            .confirmationDialog("حذف الحصة؟", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("حذف", role: .destructive) {
-                    store.delete(item.id)
-                    dismiss()
-                }
-                Button("إلغاء", role: .cancel) {}
-            }
         }
         .navigationViewStyle(.stack)
+        .overlay(alignment: .center) {
+            if confirmDelete {
+                ConfirmPopup(title: "حذف الحصة؟",
+                             onYes: {
+                                 store.delete(item.id)
+                                 dismiss()
+                             },
+                             onDismissed: { confirmDelete = false })
+            }
+        }
         .onAppear {
             if isNew && store.settings.subjects.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { subjectFocused = true }
@@ -158,6 +165,22 @@ struct EditorView: View {
 
     private func date(_ m: Int) -> Date {
         Weekdays.calendar.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
+    }
+
+    private var startMinutes: Binding<Int> {
+        Binding(
+            get: { item.start },
+            set: { v in
+                let length = max(item.duration, 5)
+                item.start = v
+                item.end = min(v + length, 23 * 60 + 59)
+                errorText = nil
+            }
+        )
+    }
+
+    private var endMinutes: Binding<Int> {
+        Binding(get: { item.end }, set: { item.end = $0; errorText = nil })
     }
 
     private var startBinding: Binding<Date> {
