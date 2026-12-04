@@ -14,7 +14,7 @@ https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
   - Menu / Picker / contextMenu → `Chip` داخل `SimpleGrid`.
   - NavigationLink (الانتقال بالدفع) → sheet.
   - LazyVGrid داخل القوائم يستقبل اللمسة في المكان المعاكس → `SimpleGrid`.
-  - نافذة المشاركة: `ShareSheet` تُعرض بـ `.sheet` من SwiftUI، لا بـ `present` من UIKit.
+  - نافذة المشاركة (UIActivityViewController) تظهر حروفها معكوسة حتى بعد كل الإعدادات (تُرسم في عملية منفصلة). لا تستخدمها؛ للطباعة افتح `UIPrintInteractionController` مباشرة (`TimetablePrinter.print`) فصفحته تظهر صحيحة.
 - `scripts/check-rtl.sh` يعمل في البناء ويوقفه عند أي من هذه. للسماح بسطر استثنائي ضع في نهايته التعليق `// RTL-OK: السبب`.
 
 ## الواجهة

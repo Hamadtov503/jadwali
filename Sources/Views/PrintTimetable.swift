@@ -197,6 +197,21 @@ struct PrintableTimetable: View {
 }
 
 enum TimetablePrinter {
+    /// يفتح صفحة خيارات الطباعة في iOS مباشرة. نافذة المشاركة (UIActivityViewController) تُرسم في
+    /// عملية منفصلة وتظهر حروفها معكوسة، أما صفحة الطباعة فتظهر صحيحة.
+    static func print(store: Store, landscape: Bool) {
+        makePDF(store: store, landscape: landscape) { url in
+            let info = UIPrintInfo(dictionary: nil)
+            info.outputType = .general
+            info.jobName = "جدول الحصص"
+            info.orientation = landscape ? .landscape : .portrait
+            let pc = UIPrintInteractionController.shared
+            pc.printInfo = info
+            pc.printingItem = url
+            pc.present(animated: true)
+        }
+    }
+
     /// يرسم الجدول في ملف PDF ويعيد مكانه، لتعرضه الشاشة في نافذة المشاركة.
     static func makePDF(store: Store, landscape: Bool, done: @escaping (URL) -> Void) {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,

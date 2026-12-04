@@ -6,6 +6,7 @@
 #   القوائم (Menu / Picker / contextMenu)                -> Chip و SimpleGrid
 #   الانتقال بالدفع (NavigationLink)                     -> sheet
 #   فرض اتجاه الكتابة (environment layoutDirection)      -> AppDirection فقط
+#   نافذة المشاركة (UIActivityViewController) تظهر معكوسة  -> UIPrintInteractionController للطباعة
 #   LazyVGrid داخل القوائم (يستقبل اللمسة في المكان المعاكس) -> SimpleGrid
 set -u
 cd "$(dirname "$0")/.."
@@ -24,6 +25,8 @@ patterns=(
   'layoutDirection, \.'
   'semanticContentAttribute'
   'LazyVGrid'
+  'UIActivityViewController\('
+  'ShareSheet\('
 )
 found=0
 for p in "${patterns[@]}"; do

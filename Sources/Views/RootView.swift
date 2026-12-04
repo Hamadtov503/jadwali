@@ -23,7 +23,6 @@ struct RootView: View {
     @State private var showCalendar = false
     @State private var confirmClear = false
     @State private var choosePrint = false
-    @State private var shareItem: ShareItem?
     @AppStorage("userName") private var userName = ""
     @Namespace private var modeNS
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -70,7 +69,7 @@ struct RootView: View {
 
             if choosePrint {
                 PrintChoicePopup(onPick: { landscape in
-                                     TimetablePrinter.makePDF(store: store, landscape: landscape) { shareItem = ShareItem(url: $0) }
+                                     TimetablePrinter.print(store: store, landscape: landscape)
                                  },
                                  onDismissed: { choosePrint = false })
                     .zIndex(2)
@@ -116,11 +115,6 @@ struct RootView: View {
                 SchoolCalendarView()
                     .environment(\.locale, Fmt.locale)
                     .accentColor(Theme.deepBrown)
-            }
-        )
-        .background(
-            Color.clear.sheet(item: $shareItem) { item in
-                ShareSheet(items: [item.url])
             }
         )
         .sheet(item: $editing) { target in
