@@ -22,6 +22,7 @@ struct RootView: View {
     @State private var showProfile = false
     @State private var showCalendar = false
     @State private var confirmClear = false
+    @State private var choosePrint = false
     @AppStorage("userName") private var userName = ""
     @Namespace private var modeNS
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -56,13 +57,20 @@ struct RootView: View {
                             .transition(.move(edge: .leading))
                     } else {
                         WeekView(onTap: { assign($0, $1) },
-                                 onClear: { confirmClear = true })
+                                 onClear: { confirmClear = true },
+                                 onPrint: { choosePrint = true })
                             .id("week-page")
                             .transition(.move(edge: .trailing))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
+            }
+
+            if choosePrint {
+                PrintChoicePopup(onPick: { landscape in TimetablePrinter.share(store: store, landscape: landscape) },
+                                 onDismissed: { choosePrint = false })
+                    .zIndex(2)
             }
 
             if confirmClear {

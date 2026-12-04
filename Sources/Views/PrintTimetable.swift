@@ -4,7 +4,11 @@ import UIKit
 /// صفحة الطباعة: الجدول بالعرض على ورقة A4، الحصص أعمدة والأيام صفوف.
 struct PrintableTimetable: View {
     let store: Store
-    static let page = CGSize(width: 842, height: 595)
+    var landscape = true
+    static func page(landscape: Bool) -> CGSize {
+        landscape ? CGSize(width: 842, height: 595) : CGSize(width: 595, height: 842)
+    }
+    private var page: CGSize { Self.page(landscape: landscape) }
 
     private let dayW: CGFloat = 78
     private let restW: CGFloat = 28
@@ -13,6 +17,91 @@ struct PrintableTimetable: View {
     private enum Col: Hashable { case period(Int), rest }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            title
+            if landscape { landscapeGrid } else { portraitGrid }
+            Spacer(minLength: 0)
+        }
+        .foregroundColor(Color(UIColor(hex: 0x2B1E16)))
+        .padding(28)
+        .frame(width: page.width, height: page.height, alignment: .topLeading)
+        .background(Color.white)
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private var title: some View {
+        let name = (UserDefaults.standard.string(forKey: "userName") ?? "").trimmingCharacters(in: .whitespaces)
+        let semester = SchoolCalendar.currentOrNextSemester(Date())?.name
+        return HStack(alignment: .firstTextBaseline) {
+            Text("جدول الحصص الأسبوعي")
+                .font(.system(size: 26, weight: .bold))
+            Spacer()
+            Text([name.isEmpty ? nil : "أ. \(name)", semester].compactMap { $0 }.joined(separator: " · "))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.gray)
+        }
+    }
+
+    private let beige = Color(UIColor(hex: 0xF1EADF))
+    private let navy = Color(UIColor(hex: 0x1F4E8C))
+
+    /// بالطول: الأيام أعمدة والحصص صفوف، مثل صفحة الأسبوع.
+    private var portraitGrid: some View {
+        let settings = store.settings
+        let slots = settings.periods()
+        let days = settings.schoolDays.sorted()
+        let labelW: CGFloat = 92
+        let gridW = page.width - 56
+        let cw = (gridW - labelW - gap * CGFloat(days.count)) / CGFloat(max(days.count, 1))
+        let headerH: CGFloat = 36
+        let restH: CGFloat = 26
+        let hasRest = settings.breakSlot() != nil && settings.breakAfter < slots.count
+        let gridH = page.height - 56 - 64
+        let rows = CGFloat(max(slots.count, 1))
+        let rh = min((gridH - headerH - (hasRest ? restH + gap : 0) - gap * rows) / rows, 96)
+        return VStack(spacing: gap) {
+            HStack(spacing: gap) {
+                Color.clear.frame(width: labelW, height: headerH)
+                ForEach(days, id: \.self) { d in
+                    Text(Weekdays.names[d])
+                        .font(.system(size: 14, weight: .bold))
+                        .frame(width: cw, height: headerH)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(beige))
+                }
+            }
+            ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
+                HStack(spacing: gap) {
+                    VStack(spacing: 2) {
+                        Text("الحصة \(Fmt.n(i + 1))")
+                            .font(.system(size: 13, weight: .bold))
+                        Text(Fmt.range(slot.start, slot.end))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(Color(UIColor(hex: 0x1D6B48)))
+                    }
+                    .frame(width: labelW, height: rh)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(beige))
+                    ForEach(days, id: \.self) { d in
+                        cell(day: d, period: i + 1, w: cw, h: rh)
+                    }
+                }
+                if hasRest, i + 1 == settings.breakAfter, let b = settings.breakSlot() {
+                    HStack {
+                        Image(systemName: "cup.and.saucer.fill").font(.system(size: 11))
+                        Text("الفسحة").font(.system(size: 12, weight: .bold))
+                        Spacer()
+                        Text(Fmt.range(b.start, b.end)).font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: restH)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(navy))
+                }
+            }
+        }
+    }
+
+    /// بالعرض: الحصص أعمدة والأيام صفوف.
+    private var landscapeGrid: some View {
         let settings = store.settings
         let slots = settings.periods()
         let n = max(slots.count, 1)
@@ -23,25 +112,12 @@ struct PrintableTimetable: View {
             cols.append(.period(p))
             if hasRest && p == settings.breakAfter { cols.append(.rest) }
         }
-        let gridW = Self.page.width - 56
+        let gridW = page.width - 56
         let cw = (gridW - dayW - (hasRest ? restW : 0) - gap * CGFloat(cols.count)) / CGFloat(n)
         let headerH: CGFloat = 46
-        let gridH = Self.page.height - 56 - 64
+        let gridH = page.height - 56 - 64
         let rh = min((gridH - headerH - gap * CGFloat(days.count)) / CGFloat(max(days.count, 1)), 86)
-        let name = (UserDefaults.standard.string(forKey: "userName") ?? "").trimmingCharacters(in: .whitespaces)
-        let semester = SchoolCalendar.currentOrNextSemester(Date())?.name
-
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("جدول الحصص الأسبوعي")
-                    .font(.system(size: 26, weight: .bold))
-                Spacer()
-                Text([name.isEmpty ? nil : "أ. \(name)", semester].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.gray)
-            }
-
-            VStack(spacing: gap) {
+        return VStack(spacing: gap) {
                 HStack(spacing: gap) {
                     Color.clear.frame(width: dayW, height: headerH)
                     ForEach(cols, id: \.self) { col in
@@ -57,7 +133,7 @@ struct PrintableTimetable: View {
                                 }
                             }
                             .frame(width: cw, height: headerH)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color(UIColor(hex: 0xF1EADF))))
+                            .background(RoundedRectangle(cornerRadius: 8).fill(beige))
                         case .rest:
                             Image(systemName: "cup.and.saucer.fill")
                                 .font(.system(size: 12))
@@ -71,7 +147,7 @@ struct PrintableTimetable: View {
                         Text(Weekdays.names[d])
                             .font(.system(size: 14, weight: .bold))
                             .frame(width: dayW, height: rh)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color(UIColor(hex: 0xF1EADF))))
+                            .background(RoundedRectangle(cornerRadius: 8).fill(beige))
                         ForEach(cols, id: \.self) { col in
                             switch col {
                             case .period(let p):
@@ -85,13 +161,6 @@ struct PrintableTimetable: View {
                     }
                 }
             }
-            Spacer(minLength: 0)
-        }
-        .foregroundColor(Color(UIColor(hex: 0x2B1E16)))
-        .padding(28)
-        .frame(width: Self.page.width, height: Self.page.height, alignment: .topLeading)
-        .background(Color.white)
-        .environment(\.layoutDirection, .rightToLeft)
     }
 
     @ViewBuilder
@@ -129,14 +198,14 @@ struct PrintableTimetable: View {
 
 enum TimetablePrinter {
     /// يرسم الجدول في ملف PDF بالعرض ويفتح نافذة المشاركة (طباعة، حفظ في الملفات، إرسال).
-    static func share(store: Store) {
+    static func share(store: Store, landscape: Bool) {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first,
               var top = window.rootViewController else { return }
         while let p = top.presentedViewController { top = p }
 
-        let size = PrintableTimetable.page
-        let host = UIHostingController(rootView: PrintableTimetable(store: store))
+        let size = PrintableTimetable.page(landscape: landscape)
+        let host = UIHostingController(rootView: PrintableTimetable(store: store, landscape: landscape))
         host.view.frame = CGRect(origin: CGPoint(x: -size.width * 2, y: 0), size: size)
         host.view.backgroundColor = .white
         host.overrideUserInterfaceStyle = .light

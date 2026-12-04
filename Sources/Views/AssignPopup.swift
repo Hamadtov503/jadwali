@@ -241,3 +241,48 @@ struct ConfirmPopup: View {
         }
     }
 }
+
+/// اختيار اتجاه ورقة الطباعة.
+struct PrintChoicePopup: View {
+    var onPick: (Bool) -> Void
+    var onDismissed: () -> Void
+
+    var body: some View {
+        PopupShell(onDismissed: onDismissed) { close in
+            VStack(spacing: 16) {
+                Image(systemName: "printer.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Circle().fill(Theme.deepBrown))
+                HStack(spacing: 12) {
+                    option("أفقي", icon: "rectangle", landscape: true, close: close)
+                    option("عمودي", icon: "rectangle.portrait", landscape: false, close: close)
+                }
+            }
+            .padding(20)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Theme.surface)
+                    .shadow(color: Color.black.opacity(0.18), radius: 24, x: 0, y: 10)
+            )
+            .padding(.horizontal, 44)
+        }
+    }
+
+    private func option(_ title: String, icon: String, landscape: Bool, close: @escaping PopupClose) -> some View {
+        Button { close { onPick(landscape) } } label: {
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 30, weight: .regular))
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundColor(Theme.fg)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
+        }
+        .buttonStyle(.plain)
+    }
+}

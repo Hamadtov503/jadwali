@@ -5,6 +5,7 @@ struct WeekView: View {
     @EnvironmentObject var store: Store
     var onTap: (Int, Int) -> Void
     var onClear: () -> Void
+    var onPrint: () -> Void = {}
 
     @State private var weekOffset = 0
     @State private var forward = true
@@ -104,25 +105,9 @@ struct WeekView: View {
                     }
 
                     if !store.items.isEmpty && !store.isExample {
-                        HStack(spacing: 10) {
-                            Button { TimetablePrinter.share(store: store) } label: {
-                                Label("طباعة", systemImage: "printer")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(Theme.onBg)
-                                    .padding(.horizontal, 22)
-                                    .padding(.vertical, 11)
-                                    .background(Capsule().fill(Theme.onBg.opacity(0.08)))
-                            }
-                            .buttonStyle(.plain)
-                            Button(action: onClear) {
-                                Label("إفراغ الجدول", systemImage: "trash")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(.red)
-                                    .padding(.horizontal, 22)
-                                    .padding(.vertical, 11)
-                                    .background(Capsule().fill(Theme.onBg.opacity(0.08)))
-                            }
-                            .buttonStyle(.plain)
+                        HStack(spacing: 14) {
+                            iconButton("printer.fill", color: Theme.onBg, label: "طباعة", action: onPrint)
+                            iconButton("trash.fill", color: .red, label: "إفراغ الجدول", action: onClear)
                         }
                         .padding(.top, 16)
                     }
@@ -133,6 +118,18 @@ struct WeekView: View {
                 }
             }
         }
+    }
+
+    private func iconButton(_ icon: String, color: Color, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(color)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Theme.onBg.opacity(0.08)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     // MARK: - Week header
