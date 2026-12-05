@@ -209,13 +209,26 @@ enum TimetablePrinter {
     /// يفتح صفحة خيارات الطباعة في iOS مباشرة. نافذة المشاركة (UIActivityViewController) تُرسم في
     /// عملية منفصلة وتظهر حروفها معكوسة، أما صفحة الطباعة فتظهر صحيحة.
     /// يختار الطابعة ثم يطبع مباشرة، دون صفحة خيارات الطباعة التي فيها زر المشاركة (نافذته تظهر معكوسة).
-    static func print(store: Store, landscape: Bool) {
+    /// آخر طابعة استُخدمت.
+    static var savedPrinter: UIPrinter? {
+        UserDefaults.standard.url(forKey: "lastPrinter").map { UIPrinter(url: $0) }
+    }
+
+    /// قائمة الطابعات (تظهر صحيحة، بلا زر مشاركة).
+    static func pickPrinter(_ done: @escaping (UIPrinter) -> Void) {
+        let picker = UIPrinterPickerController(initiallySelectedPrinter: savedPrinter)
+        picker.present(animated: true) { picker, selected, _ in
+            guard selected, let printer = picker.selectedPrinter else { return }
+            UserDefaults.standard.set(printer.url, forKey: "lastPrinter")
+            done(printer)
+        }
+    }
+
+    /// يطبع مباشرة إلى الطابعة المختارة، بعدد النسخ المطلوب.
+    static func print(store: Store, landscape: Bool, printer: UIPrinter, copies: Int) {
         makePDF(store: store, landscape: landscape) { url in
-            let saved = UserDefaults.standard.url(forKey: "lastPrinter").map { UIPrinter(url: $0) }
-            let picker = UIPrinterPickerController(initiallySelectedPrinter: saved)
-            picker.present(animated: true) { picker, selected, _ in
-                guard selected, let printer = picker.selectedPrinter else { return }
-                UserDefaults.standard.set(printer.url, forKey: "lastPrinter")
+            func send(_ left: Int) {
+                guard left > 0 else { return }
                 let info = UIPrintInfo(dictionary: nil)
                 info.outputType = .general
                 info.jobName = "جدول الحصص"
@@ -223,8 +236,11 @@ enum TimetablePrinter {
                 let pc = UIPrintInteractionController.shared
                 pc.printInfo = info
                 pc.printingItem = url
-                pc.print(to: printer)
+                pc.print(to: printer) { _, done, _ in
+                    if done { DispatchQueue.main.async { send(left - 1) } }
+                }
             }
+            send(copies)
         }
     }
 

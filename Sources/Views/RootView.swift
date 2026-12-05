@@ -24,6 +24,7 @@ struct RootView: View {
     @State private var showCalendar = false
     @State private var confirmClear = false
     @State private var choosePrint = false
+    @State private var printLandscape: Bool?
     @State private var exportingPDF = false
     @State private var pdfFile = PDFFile(data: Data())
     @AppStorage("userName") private var userName = ""
@@ -71,16 +72,23 @@ struct RootView: View {
             }
 
             if choosePrint {
-                PrintChoicePopup(onPrint: { landscape in
-                                     TimetablePrinter.print(store: store, landscape: landscape)
-                                 },
-                                 onSave: { landscape in
-                                     TimetablePrinter.pdfData(store: store, landscape: landscape) { data in
-                                         pdfFile = PDFFile(data: data)
-                                         exportingPDF = true
-                                     }
-                                 },
+                PrintChoicePopup(onPick: { printLandscape = $0 },
                                  onDismissed: { choosePrint = false })
+                    .zIndex(2)
+            }
+
+            if let landscape = printLandscape {
+                PrintOptionsPopup(landscape: landscape,
+                                  onPrint: { printer, copies in
+                                      TimetablePrinter.print(store: store, landscape: landscape, printer: printer, copies: copies)
+                                  },
+                                  onSave: {
+                                      TimetablePrinter.pdfData(store: store, landscape: landscape) { data in
+                                          pdfFile = PDFFile(data: data)
+                                          exportingPDF = true
+                                      }
+                                  },
+                                  onDismissed: { printLandscape = nil })
                     .zIndex(2)
             }
 
