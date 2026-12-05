@@ -284,3 +284,21 @@ enum TimetablePrinter {
         }
     }
 }
+
+/// صورة مصغّرة لصفحة الطباعة كما ستُطبع أو تُحفظ.
+struct PagePreview: View {
+    let landscape: Bool
+    let width: CGFloat
+
+    var body: some View {
+        let page = PrintableTimetable.page(landscape: landscape)
+        let scale = width / page.width
+        PrintableTimetable(store: Store.shared, landscape: landscape)
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: page.width * scale, height: page.height * scale, alignment: .topLeading)
+            .clipped()
+            .overlay(Rectangle().stroke(Color.black.opacity(0.12), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.15), radius: 6, x: 0, y: 3)
+            .allowsHitTesting(false)
+    }
+}

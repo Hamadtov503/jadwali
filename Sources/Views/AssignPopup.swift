@@ -297,6 +297,7 @@ struct PrintOptionsPopup: View {
     var onDismissed: () -> Void
     @State private var printer: UIPrinter? = TimetablePrinter.savedPrinter
     @State private var copies = 1
+    @State private var fullPreview = false
 
     private var printerName: String {
         guard let p = printer else { return "اختر طابعة" }
@@ -310,6 +311,12 @@ struct PrintOptionsPopup: View {
                 Text("خيارات الطباعة")
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(Theme.fg)
+
+                Button { fullPreview = true } label: {
+                    PagePreview(landscape: landscape, width: landscape ? 260 : 170)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("معاينة الصفحة")
 
                 Button { TimetablePrinter.pickPrinter { printer = $0 } } label: {
                     HStack {
@@ -375,6 +382,25 @@ struct PrintOptionsPopup: View {
                     .shadow(color: Color.black.opacity(0.18), radius: 24, x: 0, y: 10)
             )
             .padding(.horizontal, 32)
+        }
+        .sheet(isPresented: $fullPreview) {
+            ZStack(alignment: .topLeading) {
+                Color(UIColor(hex: 0x3A3A3A)).ignoresSafeArea()
+                GeometryReader { geo in
+                    PagePreview(landscape: landscape, width: geo.size.width - 24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                Button { fullPreview = false } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(Color.white.opacity(0.2)))
+                }
+                .buttonStyle(.plain)
+                .padding(16)
+                .accessibilityLabel("إغلاق")
+            }
         }
     }
 
