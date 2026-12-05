@@ -2,13 +2,6 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-struct PDFFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.pdf] }
-    var data: Data
-    init(data: Data) { self.data = data }
-    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
-}
 
 /// صفحة الطباعة: الجدول بالعرض على ورقة A4، الحصص أعمدة والأيام صفوف.
 struct PrintableTimetable: View {
@@ -206,53 +199,8 @@ struct PrintableTimetable: View {
 }
 
 enum TimetablePrinter {
-    /// يفتح صفحة خيارات الطباعة في iOS مباشرة. نافذة المشاركة (UIActivityViewController) تُرسم في
-    /// عملية منفصلة وتظهر حروفها معكوسة، أما صفحة الطباعة فتظهر صحيحة.
-    /// يختار الطابعة ثم يطبع مباشرة، دون صفحة خيارات الطباعة التي فيها زر المشاركة (نافذته تظهر معكوسة).
-    /// آخر طابعة استُخدمت.
-    static var savedPrinter: UIPrinter? {
-        UserDefaults.standard.url(forKey: "lastPrinter").map { UIPrinter(url: $0) }
-    }
-
-    /// قائمة الطابعات (تظهر صحيحة، بلا زر مشاركة).
-    static func pickPrinter(_ done: @escaping (UIPrinter) -> Void) {
-        let picker = UIPrinterPickerController(initiallySelectedPrinter: savedPrinter)
-        picker.present(animated: true) { picker, selected, _ in
-            guard selected, let printer = picker.selectedPrinter else { return }
-            UserDefaults.standard.set(printer.url, forKey: "lastPrinter")
-            done(printer)
-        }
-    }
-
-    /// يطبع مباشرة إلى الطابعة المختارة، بعدد النسخ المطلوب.
-    static func print(store: Store, landscape: Bool, printer: UIPrinter, copies: Int) {
-        makePDF(store: store, landscape: landscape) { url in
-            func send(_ left: Int) {
-                guard left > 0 else { return }
-                let info = UIPrintInfo(dictionary: nil)
-                info.outputType = .general
-                info.jobName = "جدول الحصص"
-                info.orientation = landscape ? .landscape : .portrait
-                let pc = UIPrintInteractionController.shared
-                pc.printInfo = info
-                pc.printingItem = url
-                pc.print(to: printer) { _, done, _ in
-                    if done { DispatchQueue.main.async { send(left - 1) } }
-                }
-            }
-            send(copies)
-        }
-    }
-
-    /// ملف PDF للحفظ في «الملفات».
-    static func pdfData(store: Store, landscape: Bool, done: @escaping (Data) -> Void) {
-        makePDF(store: store, landscape: landscape) { url in
-            if let data = try? Data(contentsOf: url) { done(data) }
-        }
-    }
-
-    /// يرسم الجدول في ملف PDF ويعيد مكانه، لتعرضه الشاشة في نافذة المشاركة.
-    static func makePDF(store: Store, landscape: Bool, done: @escaping (URL) -> Void) {
+    /// يرسم صفحة الجدول صورةً بدقة عالية.
+    static func renderImage(store: Store, landscape: Bool, done: @escaping (UIImage) -> Void) {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first else { return }
 
@@ -265,7 +213,6 @@ enum TimetablePrinter {
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
 
-        // صورة بدقة عالية ثم توضع في صفحة PDF.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 3
@@ -273,7 +220,14 @@ enum TimetablePrinter {
                 host.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
             }
             host.view.removeFromSuperview()
+            done(image)
+        }
+    }
 
+    /// ملف PDF مؤقت لحفظه في «الملفات».
+    static func makePDF(store: Store, landscape: Bool, done: @escaping (URL) -> Void) {
+        renderImage(store: store, landscape: landscape) { image in
+            let size = PrintableTimetable.page(landscape: landscape)
             let pdf = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: size)).pdfData { ctx in
                 ctx.beginPage()
                 image.draw(in: CGRect(origin: .zero, size: size))
@@ -283,6 +237,28 @@ enum TimetablePrinter {
             done(url)
         }
     }
+
+    /// يحفظ صورة الجدول في «الصور».
+    static func saveImage(store: Store, landscape: Bool, done: @escaping () -> Void) {
+        renderImage(store: store, landscape: landscape) { image in
+            UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+            done()
+        }
+    }
+}
+
+struct ExportItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+/// نافذة «حفظ في الملفات» بزر «حفظ» (نسخة)، لا «نقل».
+struct DocumentExporter: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+    }
+    func updateUIViewController(_ vc: UIDocumentPickerViewController, context: Context) {}
 }
 
 /// صورة مصغّرة لصفحة الطباعة كما ستُطبع أو تُحفظ.

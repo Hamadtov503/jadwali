@@ -26,6 +26,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIRequiresFullScreen: true
         UIUserInterfaceStyle: Light
+        NSPhotoLibraryAddUsageDescription: لحفظ صورة الجدول في الصور.
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

@@ -245,22 +245,16 @@ struct ConfirmPopup: View {
 }
 
 /// اختيار اتجاه ورقة الطباعة.
+/// اختيار اتجاه الصفحة (أيقونات فقط).
 struct PrintChoicePopup: View {
     var onPick: (Bool) -> Void
     var onDismissed: () -> Void
 
     var body: some View {
         PopupShell(onDismissed: onDismissed) { close in
-            VStack(spacing: 16) {
-                Image(systemName: "printer.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 52, height: 52)
-                    .background(Circle().fill(Theme.deepBrown))
-                HStack(spacing: 12) {
-                    option("أفقي", icon: "rectangle", landscape: true, close: close)
-                    option("عمودي", icon: "rectangle.portrait", landscape: false, close: close)
-                }
+            HStack(spacing: 12) {
+                option(icon: "rectangle", label: "أفقي", landscape: true, close: close)
+                option(icon: "rectangle.portrait", label: "عمودي", landscape: false, close: close)
             }
             .padding(20)
             .background(
@@ -268,112 +262,45 @@ struct PrintChoicePopup: View {
                     .fill(Theme.surface)
                     .shadow(color: Color.black.opacity(0.18), radius: 24, x: 0, y: 10)
             )
-            .padding(.horizontal, 44)
+            .padding(.horizontal, 60)
         }
     }
 
-    private func option(_ title: String, icon: String, landscape: Bool, close: @escaping PopupClose) -> some View {
+    private func option(icon: String, label: String, landscape: Bool, close: @escaping PopupClose) -> some View {
         Button { close { onPick(landscape) } } label: {
-            VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 30, weight: .regular))
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-            }
-            .foregroundColor(Theme.fg)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
+            Image(systemName: icon)
+                .font(.system(size: 40, weight: .regular))
+                .foregroundColor(Theme.fg)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 22)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
-/// خيارات الطباعة بتنسيق التطبيق: الطابعة، والنسخ، والطباعة أو الحفظ كمستند PDF.
-struct PrintOptionsPopup: View {
+/// معاينة الصفحة ثم الحفظ: صورة في «الصور» أو PDF في «الملفات».
+struct SaveOptionsPopup: View {
     let landscape: Bool
-    var onPrint: (UIPrinter, Int) -> Void
-    var onSave: () -> Void
+    var onImage: () -> Void
+    var onPDF: () -> Void
     var onDismissed: () -> Void
-    @State private var printer: UIPrinter? = TimetablePrinter.savedPrinter
-    @State private var copies = 1
     @State private var fullPreview = false
-
-    private var printerName: String {
-        guard let p = printer else { return "اختر طابعة" }
-        if !p.displayName.isEmpty { return p.displayName }
-        return p.url.host ?? "طابعة"
-    }
 
     var body: some View {
         PopupShell(onDismissed: onDismissed) { close in
-            VStack(spacing: 14) {
-                Text("خيارات الطباعة")
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundColor(Theme.fg)
-
+            VStack(spacing: 16) {
                 Button { fullPreview = true } label: {
                     PagePreview(landscape: landscape, width: landscape ? 260 : 170)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("معاينة الصفحة")
 
-                Button { TimetablePrinter.pickPrinter { printer = $0 } } label: {
-                    HStack {
-                        Text("الطابعة").foregroundColor(Theme.fg)
-                        Spacer()
-                        Text(printerName)
-                            .foregroundColor(Theme.muted)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Theme.muted)
-                    }
-                    .font(.subheadline)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
+                HStack(spacing: 12) {
+                    action(icon: "photo.fill", label: "حفظ صورة في الصور") { close { onImage() } }
+                    action(icon: "doc.fill", label: "حفظ PDF في الملفات") { close { onPDF() } }
                 }
-                .buttonStyle(.plain)
-
-                HStack {
-                    Text("النسخ").foregroundColor(Theme.fg)
-                    Spacer()
-                    stepButton("minus") { copies = max(1, copies - 1) }
-                    Text(Fmt.n(copies))
-                        .font(.headline.monospacedDigit())
-                        .foregroundColor(Theme.fg)
-                        .frame(minWidth: 30)
-                    stepButton("plus") { copies = min(20, copies + 1) }
-                }
-                .font(.subheadline)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
-
-                Button {
-                    guard let p = printer else { TimetablePrinter.pickPrinter { printer = $0 }; return }
-                    let n = copies
-                    close { onPrint(p, n) }
-                } label: {
-                    Label("طباعة", systemImage: "printer.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.deepBrown))
-                }
-                .buttonStyle(.plain)
-
-                Button { close { onSave() } } label: {
-                    Label("حفظ كمستند PDF", systemImage: "doc.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(Theme.fg)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
-                }
-                .buttonStyle(.plain)
             }
             .padding(20)
             .background(
@@ -404,15 +331,17 @@ struct PrintOptionsPopup: View {
         }
     }
 
-    private func stepButton(_ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func action(icon: String, label: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(Theme.fg)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(Theme.surface))
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.deepBrown))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 

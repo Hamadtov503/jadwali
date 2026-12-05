@@ -25,8 +25,8 @@ struct RootView: View {
     @State private var confirmClear = false
     @State private var choosePrint = false
     @State private var printLandscape: Bool?
-    @State private var exportingPDF = false
-    @State private var pdfFile = PDFFile(data: Data())
+    @State private var exportItem: ExportItem?
+    @State private var savedMessage: String?
     @AppStorage("userName") private var userName = ""
     @Namespace private var modeNS
     @Environment(\.verticalSizeClass) private var verticalSize
@@ -78,18 +78,22 @@ struct RootView: View {
             }
 
             if let landscape = printLandscape {
-                PrintOptionsPopup(landscape: landscape,
-                                  onPrint: { printer, copies in
-                                      TimetablePrinter.print(store: store, landscape: landscape, printer: printer, copies: copies)
-                                  },
-                                  onSave: {
-                                      TimetablePrinter.pdfData(store: store, landscape: landscape) { data in
-                                          pdfFile = PDFFile(data: data)
-                                          exportingPDF = true
-                                      }
-                                  },
-                                  onDismissed: { printLandscape = nil })
+                SaveOptionsPopup(landscape: landscape,
+                                 onImage: {
+                                     TimetablePrinter.saveImage(store: store, landscape: landscape) {
+                                         savedMessage = "تم حفظ الصورة في الصور"
+                                     }
+                                 },
+                                 onPDF: {
+                                     TimetablePrinter.makePDF(store: store, landscape: landscape) { exportItem = ExportItem(url: $0) }
+                                 },
+                                 onDismissed: { printLandscape = nil })
                     .zIndex(2)
+            }
+
+            if let m = savedMessage {
+                MessagePopup(text: m) { savedMessage = nil }
+                    .zIndex(3)
             }
 
             if confirmClear {
@@ -134,8 +138,11 @@ struct RootView: View {
                     .accentColor(Theme.deepBrown)
             }
         )
-        .fileExporter(isPresented: $exportingPDF, document: pdfFile,
-                      contentType: .pdf, defaultFilename: "جدول الحصص") { _ in }
+        .background(
+            Color.clear.sheet(item: $exportItem) { item in
+                DocumentExporter(url: item.url)
+            }
+        )
         .sheet(item: $editing) { target in
             EditorView(target: target)
                 .environmentObject(store)

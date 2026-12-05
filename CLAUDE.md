@@ -14,7 +14,8 @@ https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
   - Menu / Picker / contextMenu → `Chip` داخل `SimpleGrid`.
   - NavigationLink (الانتقال بالدفع) → sheet.
   - LazyVGrid داخل القوائم يستقبل اللمسة في المكان المعاكس → `SimpleGrid`.
-  - نافذة المشاركة (UIActivityViewController) تظهر حروفها معكوسة حتى بعد كل الإعدادات (تُرسم في عملية منفصلة). لا تستخدمها، ولا صفحة خيارات الطباعة (فيها زر المشاركة نفسه). الطباعة: `UIPrinterPickerController` ثم `print(to:)` مباشرة (`TimetablePrinter.print`). الحفظ: `fileExporter`.
+  - نافذة المشاركة (UIActivityViewController) تظهر حروفها معكوسة حتى بعد كل الإعدادات (تُرسم في عملية منفصلة). لا تستخدمها، ولا صفحة خيارات الطباعة (فيها زر المشاركة نفسه). حفظ الجدول: صورة في «الصور» (`TimetablePrinter.saveImage`) أو PDF في «الملفات» عبر `DocumentExporter` (`asCopy: true` ليظهر زر «حفظ» لا «نقل»).
+- الأزرار بالأيقونات بدل الكتابة حيث يكفي ذلك (مع `accessibilityLabel`).
 - `scripts/check-rtl.sh` يعمل في البناء ويوقفه عند أي من هذه. للسماح بسطر استثنائي ضع في نهايته التعليق `// RTL-OK: السبب`.
 
 ## الواجهة

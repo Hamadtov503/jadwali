@@ -106,7 +106,7 @@ struct WeekView: View {
 
                     if !store.items.isEmpty && !store.isExample {
                         HStack(spacing: 14) {
-                            iconButton("printer.fill", color: Theme.onBg, label: "طباعة", action: onPrint)
+                            iconButton("square.and.arrow.down.fill", color: Theme.onBg, label: "حفظ الجدول", action: onPrint)
                             iconButton("trash.fill", color: .red, label: "إفراغ الجدول", action: onClear)
                         }
                         .padding(.top, 16)
