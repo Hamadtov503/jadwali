@@ -268,12 +268,16 @@ struct PrintChoicePopup: View {
 
     private func option(icon: String, label: String, landscape: Bool, close: @escaping PopupClose) -> some View {
         Button { close { onPick(landscape) } } label: {
-            Image(systemName: icon)
-                .font(.system(size: 40, weight: .regular))
-                .foregroundColor(Theme.fg)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 22)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 40, weight: .regular))
+                Text(label)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundColor(Theme.fg)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -297,7 +301,7 @@ struct SaveOptionsPopup: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("معاينة الصفحة")
 
-                HStack(spacing: 12) {
+                HStack(spacing: 28) {
                     action(icon: "photo.fill", label: "حفظ صورة في الصور") { close { onImage() } }
                     action(icon: "doc.fill", label: "حفظ PDF في الملفات") { close { onPDF() } }
                 }
@@ -334,11 +338,10 @@ struct SaveOptionsPopup: View {
     private func action(icon: String, label: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Image(systemName: icon)
-                .font(.system(size: 26, weight: .semibold))
+                .font(.system(size: 24, weight: .semibold))
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.deepBrown))
+                .frame(width: 62, height: 62)
+                .background(Circle().fill(Theme.deepBrown))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
