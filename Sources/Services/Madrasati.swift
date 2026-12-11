@@ -57,6 +57,12 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     @Published private(set) var schoolIdEnc: String?
     @Published var busy = false
     @Published var lastError: String?
+    /// حالة الدخول آخر مرة تُحقّق منها (nil: لم يُتحقق بعد).
+    @Published private(set) var loggedIn: Bool?
+    /// وقت آخر مزامنة للجدول من مدرستي.
+    @Published var lastSync: Date? = UserDefaults.standard.object(forKey: "madrasatiSyncDate") as? Date {
+        didSet { UserDefaults.standard.set(lastSync, forKey: "madrasatiSyncDate") }
+    }
     /// آخر ردود خام (للتحقق من قيم مدرستي)؛ تُعرض للمعلم فقط ولا تُرفع لأي مكان.
     @Published private(set) var diagnostics: [String] = []
     /// نافذة تنبيه/تأكيد طلبتها صفحة مدرستي، تُعرض بنوافذ التطبيق.
@@ -165,7 +171,20 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                 w.resume(throwing: MadrasatiError.timeout)
             }
         }
+        loggedIn = isOnSchoolSite
         if !isOnSchoolSite { throw MadrasatiError.notLoggedIn }
+    }
+
+    /// يتحقق من الدخول بفتح الصفحة الرئيسية للمعلم: إن تحوّلت إلى صفحة الدخول فالجلسة منتهية.
+    func checkLogin() async {
+        let url = schoolIdEnc.flatMap { URL(string: "https://schools.madrasati.sa/SchoolManagment/Actions/Teacher/\($0)") }
+            ?? URL(string: "https://schools.madrasati.sa/Dashboards/Schools")!
+        do {
+            try await load(url)
+            loggedIn = isOnSchoolSite
+        } catch MadrasatiError.notLoggedIn {
+            loggedIn = false
+        } catch {}
     }
 
     private func parkIfNeeded() {
@@ -176,6 +195,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     var isOnSchoolSite: Bool {
         guard let u = webView.url, u.host == Self.base.host else { return false }
         let p = u.path.lowercased()
+        if p == "/auth" || p.hasPrefix("/auth/") { return false }
         return !(p.contains("login") || p.contains("account/signin") || p.contains("account/logon"))
     }
 

@@ -15,7 +15,7 @@ struct AttendanceSheet: View {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
                 SheetTopBar(title: title,
-                            back: screen == .home ? nil : { screen = .home },
+                            back: screen == .home ? nil : { screen = .home; Task { await m.checkLogin() } },
                             close: { dismiss() },
                             info: screen == .home ? { screen = .diagnostics } : nil)
                     .padding(.horizontal, 16)
@@ -37,6 +37,7 @@ struct AttendanceSheet: View {
                 ImportWeekPopup(lessons: w,
                                 onYes: {
                                     Store.shared.importFromMadrasati(w)
+                                    m.lastSync = Date()
                                     message = "تمت مزامنة الجدول"
                                 },
                                 onDismissed: { weekToImport = nil })
@@ -72,8 +73,12 @@ struct AttendanceSheet: View {
         ScrollView {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
-                    bigAction("person.badge.key.fill", "الدخول") { screen = .login }
-                    bigAction("arrow.triangle.2.circlepath", "مزامنة الجدول") { syncWeek() }
+                    statusAction("person.badge.key.fill", "الدخول",
+                                 status: m.loggedIn == nil ? "جارٍ التحقق" : (m.loggedIn == true ? "تم تسجيل الدخول" : "يلزم تسجيل الدخول"),
+                                 ok: m.loggedIn) { screen = .login }
+                    statusAction("arrow.triangle.2.circlepath", "مزامنة الجدول",
+                                 status: m.lastSync.map { "تمت المزامنة " + Self.syncDate($0) } ?? "لم تتم المزامنة",
+                                 ok: m.lastSync != nil) { syncWeek() }
                 }
                 if m.busy {
                     ProgressView().padding(.vertical, 12)
@@ -90,18 +95,38 @@ struct AttendanceSheet: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
+        .task { await m.checkLogin() }
     }
 
-    private func bigAction(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    static func syncDate(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Fmt.locale
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "d/M"
+        return Fmt.ar(f.string(from: d))
+    }
+
+    /// زر بحالة: أخضر إن تمّ، أحمر إن لم يتم، ورمادي أثناء التحقق.
+    private func statusAction(_ icon: String, _ label: String, status: String, ok: Bool?,
+                              _ action: @escaping () -> Void) -> some View {
+        let color: Color = ok == nil ? Theme.muted : (ok == true ? Theme.green : .red)
+        return Button(action: action) {
             VStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(color)
                 Text(label).font(.caption.weight(.semibold))
+                    .foregroundColor(Theme.fg)
+                HStack(spacing: 4) {
+                    Image(systemName: ok == true ? "checkmark.circle.fill" : (ok == false ? "xmark.circle.fill" : "clock"))
+                    Text(status)
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundColor(color)
             }
-            .foregroundColor(Theme.fg)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .card()
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(color.opacity(0.6), lineWidth: 1.5))
         }
         .buttonStyle(.plain)
         .disabled(m.busy)
