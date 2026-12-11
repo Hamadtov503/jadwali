@@ -91,17 +91,13 @@ struct DayView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("التقويم الدراسي")
                         Button(action: onAttendance) {
-                            // الشعار بخلفية بيضاء: «multiply» يجعل الأبيض بلون خلفية الزر نفسها.
-                            ZStack {
-                                Circle().fill(Theme.surface2)
-                                Image("MadrasatiLogo")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 36, height: 36)
-                                    .blendMode(.multiply)
-                            }
-                            .compositingGroup()
-                            .frame(width: 42, height: 42)
+                            // الشعار بخلفية شفافة، على دائرة بلون الزرين بجانبه.
+                            Image("MadrasatiLogo")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 32, height: 32)
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(Theme.surface2))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("مدرستي")
