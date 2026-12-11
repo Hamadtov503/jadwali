@@ -53,7 +53,7 @@ struct AttendanceSheet: View {
                 roundButton("chevron.right", label: "رجوع") {
                     let wasLogin = screen == .login
                     screen = .home
-                    if wasLogin { Task { await m.sync() } }
+                    if wasLogin { Task { await m.syncToday() } }
                 }
             }
             Spacer()
@@ -89,17 +89,7 @@ struct AttendanceSheet: View {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
                     bigAction("person.badge.key.fill", "الدخول") { screen = .login }
-                    bigAction("arrow.clockwise", "تحديث الجدول") { Task { await m.sync() } }
-                }
-
-                let days = m.recentDays
-                SimpleGrid(items: days, columns: min(3, max(days.count, 1))) { d in
-                    Chip(title: dayTitle(d),
-                         selected: Calendar.current.isDate(d, inSameDayAs: m.selectedDay)) {
-                        guard !m.busy, !Calendar.current.isDate(d, inSameDayAs: m.selectedDay) else { return }
-                        m.selectedDay = d
-                        Task { await m.sync() }
-                    }
+                    bigAction("arrow.clockwise", "تحديث جدول اليوم") { Task { await m.syncToday() } }
                 }
 
                 if m.busy {
@@ -114,9 +104,9 @@ struct AttendanceSheet: View {
                         .card()
                 }
 
-                let list = m.shownLessons
+                let list = m.todaysLessons
                 if list.isEmpty && !m.busy {
-                    Text(Calendar.current.isDateInToday(m.selectedDay) ? "لا توجد حصص اليوم" : "لا توجد حصص في هذا اليوم")
+                    Text("لا توجد حصص لليوم")
                         .font(.system(.headline, design: .rounded))
                         .foregroundColor(Theme.muted)
                         .frame(maxWidth: .infinity)
@@ -148,14 +138,7 @@ struct AttendanceSheet: View {
         .disabled(m.busy)
     }
 
-    private func dayTitle(_ d: Date) -> String {
-        if Calendar.current.isDateInToday(d) { return "اليوم" }
-        if Calendar.current.isDateInYesterday(d) { return "أمس" }
-        return Weekdays.names[Weekdays.weekday(of: d)]
-    }
-
     private func isNow(_ l: MLesson) -> Bool {
-        guard Calendar.current.isDateInToday(m.selectedDay) else { return false }
         let now = Weekdays.minutes(of: Date())
         func mins(_ s: String) -> Int? {
             let p = s.split(separator: ":").compactMap { Int($0) }
