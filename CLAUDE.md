@@ -26,3 +26,11 @@ https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
 ## العمل
 - كل تعديل: commit ثم push إلى `main`، ثم تابع البناء حتى ينجح، وأخبر المستخدم أن الرابط نفسه فيه التحديث مع رقم الإصدار.
 - قد تصل تحديثات من محادثات أخرى إلى `main`: اعمل `git fetch` و`rebase` قبل الدفع.
+
+## التحضير في منصة مدرستي (`Services/Madrasati.swift`، `Views/AttendanceView.swift`)
+- نافذة WKWebView واحدة (`Madrasati.shared.webView`) على https://schools.madrasati.sa، يدخل منها المعلم بنفسه. التطبيق لا يقرأ ولا يحفظ أي كلمة مرور؛ الجلسة في مخزن WebKit الافتراضي.
+- بيانات مدرستي (حصص اليوم) في `Application Support/madrasati.json` فقط، مستثناة من النسخ الاحتياطي، ولا تدخل في ملف النسخة الاحتياطية ولا GitHub. لا تضف أي بيانات طلاب أو ردود حقيقية إلى المستودع.
+- الجدول: صفحة `/Teacher/TimeTable/Index/{SchoolId}` ثم `fetch` إلى `/Teacher/TimeTable/GetCal` من داخل الصفحة.
+- التحضير: تُفتح صفحة `ManageLecture` الأصلية، تُعبّأ أزرارها بـ JavaScript (حاضر ٠، غائب ١٢ مع AttendStatusId=٢، متأخر ٣٤)، ثم يُضغط زر «حفظ» الأصلي بعد تأكيد المعلم. لا نرسل طلب الحفظ بأنفسنا.
+- رسائل الصفحة (alert/confirm) تظهر بنوافذ التطبيق (`WebDialogPopup`).
+- شاشة «ردود مدرستي» (أيقونة المعلومات) تعرض آخر الردود الخام للتحقق من القيم غير المؤكدة.

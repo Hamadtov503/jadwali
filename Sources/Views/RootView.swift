@@ -22,6 +22,7 @@ struct RootView: View {
     @State private var assigning: AssignTarget?
     @State private var showProfile = false
     @State private var showCalendar = false
+    @State private var showAttendance = false
     @State private var confirmClear = false
     @State private var choosePrint = false
     @State private var printLandscape: Bool?
@@ -56,7 +57,8 @@ struct RootView: View {
 
                 ZStack {
                     if mode == .day {
-                        DayView(selectedDay: $selectedDay, onCalendar: { showCalendar = true })
+                        DayView(selectedDay: $selectedDay, onCalendar: { showCalendar = true },
+                                onAttendance: { showAttendance = true })
                             .id("day-page")
                             .transition(.move(edge: .leading))
                     } else {
@@ -141,6 +143,13 @@ struct RootView: View {
         .background(
             Color.clear.sheet(item: $exportItem) { item in
                 DocumentExporter(url: item.url)
+            }
+        )
+        .background(
+            Color.clear.fullScreenCover(isPresented: $showAttendance) {
+                AttendanceSheet()
+                    .environment(\.locale, Fmt.locale)
+                    .accentColor(Theme.deepBrown)
             }
         )
         .sheet(item: $editing) { target in

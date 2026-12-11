@@ -4,6 +4,7 @@ struct DayView: View {
     @EnvironmentObject var store: Store
     @Binding var selectedDay: Int
     var onCalendar: () -> Void = {}
+    var onAttendance: () -> Void = {}
     @State private var forward = true
     @State private var weekOffset = 0
 
@@ -85,6 +86,15 @@ struct DayView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("التقويم الدراسي")
+                        Button(action: onAttendance) {
+                            Image(systemName: "checklist")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundColor(Theme.fg)
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(Theme.surface2))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("التحضير")
                         Button { withAnimation(.easeInOut(duration: 0.2)) { store.togglePauseToday() } } label: {
                             Image(systemName: store.settings.isPaused ? "bell.slash.fill" : "bell.fill")
                                 .font(.system(size: 17, weight: .semibold))
