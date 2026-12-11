@@ -5,6 +5,8 @@ struct AttendanceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var m = Madrasati.shared
     @State private var screen: Screen = .home
+    @State private var weekToImport: [Madrasati.WeekLesson]?
+    @State private var message: String?
 
     enum Screen: Equatable {
         case home, login, diagnostics
@@ -30,6 +32,32 @@ struct AttendanceSheet: View {
             if let d = m.dialog {
                 WebDialogPopup(dialog: d) { m.dialog = nil }
                     .zIndex(5)
+            }
+
+            if let w = weekToImport {
+                ImportWeekPopup(lessons: w,
+                                onYes: {
+                                    Store.shared.importFromMadrasati(w)
+                                    message = "تم استيراد الجدول"
+                                },
+                                onDismissed: { weekToImport = nil })
+                    .zIndex(4)
+            }
+
+            if let t = message {
+                MessagePopup(text: t) { message = nil }
+                    .zIndex(4)
+            }
+        }
+    }
+
+    private func importWeek() {
+        Task {
+            guard let w = await m.fetchWeek(days: Store.shared.settings.schoolDays) else { return }
+            if w.isEmpty {
+                message = "لم أجد حصصًا في جدول مدرستي"
+            } else {
+                weekToImport = w
             }
         }
     }
@@ -89,7 +117,8 @@ struct AttendanceSheet: View {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
                     bigAction("person.badge.key.fill", "الدخول") { screen = .login }
-                    bigAction("arrow.clockwise", "تحديث جدول اليوم") { Task { await m.syncToday() } }
+                    bigAction("arrow.clockwise", "تحديث اليوم") { Task { await m.syncToday() } }
+                    bigAction("square.and.arrow.down", "استيراد الجدول") { importWeek() }
                 }
 
                 if m.busy {
@@ -437,6 +466,74 @@ struct WebDialogPopup: View {
             )
             .padding(.horizontal, 36)
         }
+    }
+
+    private func choice(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(Theme.fg)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// تأكيد استيراد جدول مدرستي مع ملخص ما سيُستورد.
+struct ImportWeekPopup: View {
+    let lessons: [Madrasati.WeekLesson]
+    var onYes: () -> Void
+    var onDismissed: () -> Void
+
+    var body: some View {
+        PopupShell(onDismissed: onDismissed) { close in
+            VStack(spacing: 16) {
+                Image(systemName: "calendar.badge.plus")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Circle().fill(Theme.deepBrown))
+                Text("استبدال جدولك بجدول مدرستي؟")
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundColor(Theme.fg)
+                    .multilineTextAlignment(.center)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        stat(lessons.count, "حصة")
+                        stat(Set(lessons.map(\.weekday)).count, "أيام")
+                    }
+                    HStack(spacing: 8) {
+                        stat(Set(lessons.map(\.className).filter { !$0.isEmpty }).count, "فصول")
+                        stat(Set(lessons.map(\.subject).filter { !$0.isEmpty }).count, "مواد")
+                    }
+                }
+                HStack(spacing: 10) {
+                    choice("نعم") { close { onYes() } }
+                    choice("لا") { close(nil) }
+                }
+            }
+            .padding(20)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Theme.surface)
+                    .shadow(color: Color.black.opacity(0.18), radius: 24, x: 0, y: 10)
+            )
+            .padding(.horizontal, 44)
+        }
+    }
+
+    private func stat(_ n: Int, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(Fmt.n(n))
+                .font(.system(.title3, design: .rounded).weight(.bold))
+                .foregroundColor(Theme.fg)
+            Text(label).font(.caption).foregroundColor(Theme.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
     }
 
     private func choice(_ title: String, _ action: @escaping () -> Void) -> some View {

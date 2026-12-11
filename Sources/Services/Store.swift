@@ -199,6 +199,36 @@ final class Store: ObservableObject {
         save()
     }
 
+    /// يستبدل الجدول بحصص مدرستي. الفصول والمواد الجديدة تُضاف للإعدادات (الفصل بلون جديد)،
+    /// ووقت كل حصة من «توقيت الحصص» في الإعدادات حسب رقمها، وإلا فمن وقت مدرستي.
+    func importFromMadrasati(_ lessons: [Madrasati.WeekLesson]) {
+        var s = settings
+        var imported: [ClassItem] = []
+        for l in lessons.sorted(by: { ($0.weekday, $0.slot) < ($1.weekday, $1.slot) }) {
+            let className = Fmt.ar(l.className)
+            let subject = Fmt.ar(l.subject)
+            var cls: SchoolClass? = nil
+            if !className.isEmpty {
+                if let c = s.classes.first(where: { $0.name == className }) {
+                    cls = c
+                } else {
+                    let c = SchoolClass(name: className, color: s.nextClassColor)
+                    s.classes.append(c)
+                    cls = c
+                }
+            }
+            if !subject.isEmpty && !s.subjects.contains(subject) { s.subjects.append(subject) }
+            imported.append(ClassItem(subject: subject, weekday: l.weekday, start: l.start, end: l.end,
+                                      color: cls?.color ?? .blue, period: l.slot,
+                                      classID: cls?.id, className: cls?.name))
+        }
+        settings = s
+        items = imported
+        isExample = false
+        reflow()
+        save()
+    }
+
     /// الحصة الموجودة في رقم حصة معيّن من يوم معيّن.
     func item(day: Int, period: Int) -> ClassItem? {
         let slots = settings.periods()

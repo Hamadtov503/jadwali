@@ -221,51 +221,10 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         lastError = nil
         defer { busy = false }
         do {
-            // ١) رقم المدرسة المشفر: من رابط صفحة الجدول.
-            if schoolIdEnc == nil {
-                try await load(Self.base)
-                let href = try await js("""
-                const a = Array.from(document.querySelectorAll('a[href*="/TimeTable/Index/"]'))[0];
-                return a ? a.getAttribute('href') : '';
-                """)
-                note("رابط الجدول: \(href)")
-                if let last = href.split(separator: "/").last, href.contains("/TimeTable/Index/") {
-                    schoolIdEnc = String(last)
-                }
-            }
-            guard let sid = schoolIdEnc else { throw MadrasatiError.noSchool }
-
-            // ٢) صفحة الجدول: منها #_hndSchoolId ورمز الحماية.
-            try await load(Self.base.appendingPathComponent("Teacher/TimeTable/Index/\(sid)"))
-
-            // ٣) GetCal لليوم: Date يحدد الأسبوع (من الأحد إلى السبت)، و index يوم الأسبوع فيه
-            // (٠ الأحد … ٦ السبت) كما في تبويبات الأيام في الصفحة (getdata(0..6)).
-            // الصفحة نفسها لا ترسل رمز الحماية مع هذا الطلب.
+            try await openTimetable()
             let now = Date()
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.calendar = Calendar(identifier: .gregorian)
-            f.dateFormat = "MM/dd/yyyy"
-            let dateText = f.string(from: now) + " 08:00:00"
-            let dayIndex = Weekdays.weekday(of: now)   // ٠ = الأحد
-            let raw = try await js("""
-            const sidEl = document.querySelector('#_hndSchoolId');
-            const sid = sidEl ? sidEl.value : '';
-            const body = new URLSearchParams();
-            body.append('Date', \(jsString(dateText)));
-            body.append('index', '\(dayIndex)');
-            body.append('SchoolId', sid);
-            const linkEl = document.querySelector('#_hndlink');
-            const r = await fetch((linkEl && linkEl.value) || '/Teacher/TimeTable/GetCal', {
-              method: 'POST', credentials: 'include',
-              headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'},
-              body: body.toString()
-            });
-            return JSON.stringify({status: r.status, sid: sid, text: await r.text()});
-            """)
-            note("GetCal (\(dateText), index \(dayIndex)): \(raw)")
-            let parsed = try parseGetCal(raw)
-            lessons = parsed
+            let day = try await getCal(now)
+            lessons = day.vacation ? [] : day.rows.compactMap(Self.lesson)
             lessonsDate = now
             save()
         } catch {
@@ -274,7 +233,103 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
     }
 
-    private func parseGetCal(_ raw: String) throws -> [MLesson] {
+    /// حصة من جدول مدرستي الأسبوعي، للاستيراد إلى جدول المعلم.
+    struct WeekLesson: Equatable {
+        let weekday: Int
+        let slot: Int
+        let start: Int
+        let end: Int
+        let className: String
+        let subject: String
+    }
+
+    /// حصص أيام الدراسة من مدرستي. اليوم الذي يكون إجازة هذا الأسبوع يؤخذ من الأسبوع القادم ثم السابق.
+    /// يرجع nil عند الخطأ (والسبب في lastError).
+    func fetchWeek(days: [Int]) async -> [WeekLesson]? {
+        busy = true
+        lastError = nil
+        defer { busy = false }
+        do {
+            try await openTimetable()
+            var out: [WeekLesson] = []
+            for d in days.sorted() {
+                let base = Weekdays.date(of: d)
+                var rows: [[String: Any]] = []
+                for shift in [0, 7, -7] {
+                    guard let date = Weekdays.calendar.date(byAdding: .day, value: shift, to: base) else { continue }
+                    let r = try await getCal(date)
+                    if !r.vacation { rows = r.rows; break }
+                }
+                var seen = Set<Int>()
+                for row in rows {
+                    // حصص الانتظار والتقديم كمعلم بديل ليست من الجدول الثابت.
+                    if ["true", "1"].contains(Self.str(row, "IsAlternativeTeacher").lowercased()) { continue }
+                    guard let slot = Int(Self.str(row, "SlotNumber")), !seen.contains(slot),
+                          let a = Self.minutes(Self.str(row, "StartTime")),
+                          let b = Self.minutes(Self.str(row, "EndTime")) else { continue }
+                    seen.insert(slot)
+                    out.append(WeekLesson(weekday: d, slot: slot, start: a, end: b,
+                                          className: Self.str(row, "ClassRoomName").trimmingCharacters(in: .whitespaces),
+                                          subject: Self.str(row, "SubjectName").trimmingCharacters(in: .whitespaces)))
+                }
+            }
+            note("استيراد الأسبوع: \(out.count) حصة")
+            return out
+        } catch {
+            lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            note("خطأ: \(lastError ?? "")")
+            return nil
+        }
+    }
+
+    /// يفتح صفحة الجدول في مدرستي (منها #_hndSchoolId و #_hndlink).
+    private func openTimetable() async throws {
+        // رقم المدرسة المشفر: من رابط صفحة الجدول.
+        if schoolIdEnc == nil {
+            try await load(Self.base)
+            let href = try await js("""
+            const a = Array.from(document.querySelectorAll('a[href*="/TimeTable/Index/"]'))[0];
+            return a ? a.getAttribute('href') : '';
+            """)
+            note("رابط الجدول: \(href)")
+            if let last = href.split(separator: "/").last, href.contains("/TimeTable/Index/") {
+                schoolIdEnc = String(last)
+            }
+        }
+        guard let sid = schoolIdEnc else { throw MadrasatiError.noSchool }
+        try await load(Self.base.appendingPathComponent("Teacher/TimeTable/Index/\(sid)"))
+    }
+
+    /// GetCal ليوم واحد: Date يحدد الأسبوع (من الأحد إلى السبت)، و index يوم الأسبوع فيه
+    /// (٠ الأحد … ٦ السبت) كما في تبويبات الأيام في الصفحة (getdata(0..6)).
+    /// الصفحة نفسها لا ترسل رمز الحماية مع هذا الطلب.
+    private func getCal(_ date: Date) async throws -> (vacation: Bool, rows: [[String: Any]]) {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "MM/dd/yyyy"
+        let dateText = f.string(from: date) + " 08:00:00"
+        let dayIndex = Weekdays.weekday(of: date)   // ٠ = الأحد
+        let raw = try await js("""
+        const sidEl = document.querySelector('#_hndSchoolId');
+        const sid = sidEl ? sidEl.value : '';
+        const body = new URLSearchParams();
+        body.append('Date', \(jsString(dateText)));
+        body.append('index', '\(dayIndex)');
+        body.append('SchoolId', sid);
+        const linkEl = document.querySelector('#_hndlink');
+        const r = await fetch((linkEl && linkEl.value) || '/Teacher/TimeTable/GetCal', {
+          method: 'POST', credentials: 'include',
+          headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'},
+          body: body.toString()
+        });
+        return JSON.stringify({status: r.status, sid: sid, text: await r.text()});
+        """)
+        note("GetCal (\(dateText), index \(dayIndex)): \(raw)")
+        return try parseGetCal(raw)
+    }
+
+    private func parseGetCal(_ raw: String) throws -> (vacation: Bool, rows: [[String: Any]]) {
         guard let outer = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
               let text = outer["text"] as? String else { throw MadrasatiError.failed("رد غير متوقع من مدرستي.") }
         if let status = outer["status"] as? Int, status == 401 || status == 302 { throw MadrasatiError.notLoggedIn }
@@ -284,30 +339,39 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
         // IsVacation يصل نصًّا «Yes» / «No».
         if let v = Self.find("IsVacation", in: obj),
-           (v as? Bool) == true || ["yes", "true", "1"].contains("\(v)".lowercased()) { return [] }
-        guard let list = Self.find("TimeTable", in: obj) as? [[String: Any]] else { return [] }
-        func str(_ d: [String: Any], _ k: String) -> String {
-            guard let v = d.first(where: { $0.key.lowercased() == k.lowercased() })?.value else { return "" }
-            if let s = v as? String { return s }
-            if let n = v as? NSNumber { return n.stringValue }
-            return "\(v)"
-        }
-        return list.compactMap { d in
-            guard let slot = Int(str(d, "SlotNumber")) else { return nil }
-            return MLesson(slot: slot,
-                           className: str(d, "ClassRoomName"),
-                           classRoomId: str(d, "ClassRoomId"),
-                           subjectId: str(d, "SubjectId"),
-                           start: Self.clock(str(d, "StartTime")),
-                           end: Self.clock(str(d, "EndTime")),
-                           dateTicks: str(d, "DateTicks"),
-                           // الصفحة تعرض «تم رصد الحضور» حين AttendStudentCount > 0.
-                           hasAttendance: ["true", "1"].contains(str(d, "HasAttendance").lowercased())
-                               || (Int(str(d, "AttendStudentCount")) ?? 0) > 0,
-                           schoolIdDec: str(d, "SchoolIdDec"),
-                           scheduleId: str(d, "Id").isEmpty ? nil : str(d, "Id"),
-                           lectureClassIdEnc: str(d, "LectureClassIdEnc").isEmpty ? nil : str(d, "LectureClassIdEnc"))
-        }
+           (v as? Bool) == true || ["yes", "true", "1"].contains("\(v)".lowercased()) { return (true, []) }
+        return (false, (Self.find("TimeTable", in: obj) as? [[String: Any]]) ?? [])
+    }
+
+    private static func str(_ d: [String: Any], _ k: String) -> String {
+        guard let v = d.first(where: { $0.key.lowercased() == k.lowercased() })?.value else { return "" }
+        if v is NSNull { return "" }
+        if let s = v as? String { return s }
+        if let n = v as? NSNumber { return n.stringValue }
+        return "\(v)"
+    }
+
+    private static func lesson(_ d: [String: Any]) -> MLesson? {
+        guard let slot = Int(str(d, "SlotNumber")) else { return nil }
+        return MLesson(slot: slot,
+                       className: str(d, "ClassRoomName"),
+                       classRoomId: str(d, "ClassRoomId"),
+                       subjectId: str(d, "SubjectId"),
+                       start: clock(str(d, "StartTime")),
+                       end: clock(str(d, "EndTime")),
+                       dateTicks: str(d, "DateTicks"),
+                       // الصفحة تعرض «تم رصد الحضور» حين AttendStudentCount > 0.
+                       hasAttendance: ["true", "1"].contains(str(d, "HasAttendance").lowercased())
+                           || (Int(str(d, "AttendStudentCount")) ?? 0) > 0,
+                       schoolIdDec: str(d, "SchoolIdDec"),
+                       scheduleId: str(d, "Id").isEmpty ? nil : str(d, "Id"),
+                       lectureClassIdEnc: str(d, "LectureClassIdEnc").isEmpty ? nil : str(d, "LectureClassIdEnc"))
+    }
+
+    /// دقائق منذ منتصف الليل من «01:15 م».
+    private static func minutes(_ s: String) -> Int? {
+        let p = clock(s).split(separator: ":").compactMap { Int($0) }
+        return p.count == 2 ? p[0] * 60 + p[1] : nil
     }
 
     private static func find(_ key: String, in obj: Any) -> Any? {
