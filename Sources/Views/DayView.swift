@@ -5,6 +5,10 @@ struct DayView: View {
     @Binding var selectedDay: Int
     var onCalendar: () -> Void = {}
     var onAttendance: () -> Void = {}
+    /// الضغط على حصة اليوم: تحضيرها في مدرستي.
+    var onLesson: (ClassItem) -> Void = { _ in }
+    /// زر بعد آخر حصة اليوم: إرسال الغياب إلى WE CAN.
+    var onSendAbsences: () -> Void = {}
     @State private var forward = true
     @State private var weekOffset = 0
 
@@ -87,14 +91,16 @@ struct DayView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("التقويم الدراسي")
                         Button(action: onAttendance) {
-                            Image(systemName: "checklist")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(Theme.fg)
+                            Image("MadrasatiLogo")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 34, height: 34)
                                 .frame(width: 42, height: 42)
-                                .background(Circle().fill(Theme.surface2))
+                                .background(Circle().fill(Color.white))
+                                .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("التحضير")
+                        .accessibilityLabel("مدرستي")
                         Button { withAnimation(.easeInOut(duration: 0.2)) { store.togglePauseToday() } } label: {
                             Image(systemName: store.settings.isPaused ? "bell.slash.fill" : "bell.fill")
                                 .font(.system(size: 17, weight: .semibold))
@@ -170,9 +176,30 @@ struct DayView: View {
                     } else {
                         VStack(spacing: 8) {
                             ForEach(items) { item in
-                                ClassRow(item: item,
-                                         state: rowState(start: item.start, end: item.end, isToday: isToday, now: now),
-                                         now: now)
+                                let row = ClassRow(item: item,
+                                                   state: rowState(start: item.start, end: item.end, isToday: isToday, now: now),
+                                                   now: now)
+                                if isToday && !store.isExample {
+                                    Button { onLesson(item) } label: { row }
+                                        .buttonStyle(.plain)
+                                        .accessibilityHint("تحضير الحصة في مدرستي")
+                                } else {
+                                    row
+                                }
+                            }
+                            if isToday && !store.isExample, let last = items.map(\.end).max(), now >= last {
+                                Button(action: onSendAbsences) {
+                                    Label(WeCan.sentToday() ? "تم إرسال الغياب · إعادة الإرسال" : "إرسال الغياب إلى WE CAN",
+                                          systemImage: WeCan.sentToday() ? "checkmark.circle.fill" : "paperplane.fill")
+                                        .font(.system(.headline, design: .rounded))
+                                        .foregroundColor(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 54)
+                                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                            .fill(WeCan.sentToday() ? Theme.green : Theme.deepBrown))
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.top, 6)
                             }
                         }
                     }

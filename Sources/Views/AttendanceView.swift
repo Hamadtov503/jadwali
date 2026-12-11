@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// التحضير في منصة مدرستي: حصص اليوم، ثم شاشة لكل حصة، ثم تعبئة الصفحة الأصلية والضغط على «حفظ».
+/// نافذة مدرستي (زر الشعار في صفحة اليوم): الدخول ومزامنة الجدول فقط.
 struct AttendanceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var m = Madrasati.shared
@@ -8,24 +8,23 @@ struct AttendanceSheet: View {
     @State private var weekToImport: [Madrasati.WeekLesson]?
     @State private var message: String?
 
-    enum Screen: Equatable {
-        case home, login, diagnostics
-        case lecture(MLesson)
-    }
+    enum Screen: Equatable { case home, login, diagnostics }
 
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
-                topBar
+                SheetTopBar(title: title,
+                            back: screen == .home ? nil : { screen = .home },
+                            close: { dismiss() },
+                            info: screen == .home ? { screen = .diagnostics } : nil)
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
                     .padding(.bottom, 10)
                 switch screen {
                 case .home: home
-                case .login: login
-                case .diagnostics: diagnostics
-                case .lecture(let l): LectureAttendance(lesson: l)
+                case .login: MadrasatiLoginView()
+                case .diagnostics: MadrasatiDiagnostics()
                 }
             }
 
@@ -38,7 +37,7 @@ struct AttendanceSheet: View {
                 ImportWeekPopup(lessons: w,
                                 onYes: {
                                     Store.shared.importFromMadrasati(w)
-                                    message = "تم استيراد الجدول"
+                                    message = "تمت مزامنة الجدول"
                                 },
                                 onDismissed: { weekToImport = nil })
                     .zIndex(4)
@@ -51,7 +50,14 @@ struct AttendanceSheet: View {
         }
     }
 
-    private func importWeek() {
+    private var title: String {
+        switch screen {
+        case .home, .login: return "مدرستي"
+        case .diagnostics: return "ردود مدرستي"
+        }
+    }
+
+    private func syncWeek() {
         Task {
             guard let w = await m.fetchWeek(days: Store.shared.settings.schoolDays) else { return }
             if w.isEmpty {
@@ -62,65 +68,13 @@ struct AttendanceSheet: View {
         }
     }
 
-    // MARK: - Top bar
-
-    private var title: String {
-        switch screen {
-        case .home: return "التحضير"
-        case .login: return "مدرستي"
-        case .diagnostics: return "ردود مدرستي"
-        case .lecture(let l): return "\(l.className) · الحصة \(Fmt.n(l.slot))"
-        }
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 10) {
-            if screen == .home {
-                roundButton("xmark", label: "إغلاق") { dismiss() }
-            } else {
-                roundButton("chevron.right", label: "رجوع") {
-                    let wasLogin = screen == .login
-                    screen = .home
-                    if wasLogin { Task { await m.syncToday() } }
-                }
-            }
-            Spacer()
-            Text(title)
-                .font(.system(.headline, design: .rounded))
-                .foregroundColor(Theme.onBg)
-                .lineLimit(1)
-            Spacer()
-            if screen == .home {
-                roundButton("info.circle", label: "ردود مدرستي") { screen = .diagnostics }
-            } else {
-                Color.clear.frame(width: 40, height: 40)
-            }
-        }
-    }
-
-    private func roundButton(_ icon: String, label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(Theme.onBg)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Theme.onBg.opacity(0.08)))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-
-    // MARK: - Home
-
     private var home: some View {
         ScrollView {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
                     bigAction("person.badge.key.fill", "الدخول") { screen = .login }
-                    bigAction("arrow.clockwise", "تحديث اليوم") { Task { await m.syncToday() } }
-                    bigAction("square.and.arrow.down", "استيراد الجدول") { importWeek() }
+                    bigAction("arrow.triangle.2.circlepath", "مزامنة الجدول") { syncWeek() }
                 }
-
                 if m.busy {
                     ProgressView().padding(.vertical, 12)
                 }
@@ -131,20 +85,6 @@ struct AttendanceSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(14)
                         .card()
-                }
-
-                let list = m.todaysLessons
-                if list.isEmpty && !m.busy {
-                    Text("لا توجد حصص لليوم")
-                        .font(.system(.headline, design: .rounded))
-                        .foregroundColor(Theme.muted)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 32)
-                        .card()
-                }
-                ForEach(list) { l in
-                    Button { screen = .lecture(l) } label: { lessonRow(l) }
-                        .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
@@ -166,64 +106,155 @@ struct AttendanceSheet: View {
         .buttonStyle(.plain)
         .disabled(m.busy)
     }
+}
 
-    private func isNow(_ l: MLesson) -> Bool {
-        let now = Weekdays.minutes(of: Date())
-        func mins(_ s: String) -> Int? {
-            let p = s.split(separator: ":").compactMap { Int($0) }
-            return p.count >= 2 ? p[0] * 60 + p[1] : nil
+/// تحضير حصة من صفحة اليوم: يجد حصة مدرستي المطابقة (اليوم نفسه ورقم الحصة) ويعرض طلابها.
+struct LessonAttendanceSheet: View {
+    let item: ClassItem
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var m = Madrasati.shared
+    @State private var lesson: MLesson?
+    @State private var problem: String?
+    @State private var needsLogin = false
+    @State private var showLogin = false
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            VStack(spacing: 0) {
+                SheetTopBar(title: title,
+                            back: showLogin ? { showLogin = false; Task { await find() } } : nil,
+                            close: { dismiss() },
+                            info: nil)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 10)
+                if showLogin {
+                    MadrasatiLoginView()
+                } else if let l = lesson {
+                    LectureAttendance(lesson: l, onSaved: { dismiss() })
+                } else if let p = problem {
+                    VStack(spacing: 16) {
+                        Spacer()
+                        Text(p)
+                            .font(.system(.headline, design: .rounded))
+                            .foregroundColor(Theme.muted)
+                            .multilineTextAlignment(.center)
+                        if needsLogin {
+                            Button { showLogin = true } label: {
+                                Label("الدخول إلى مدرستي", systemImage: "person.badge.key.fill")
+                                    .font(.system(.headline, design: .rounded))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 22)
+                                    .frame(height: 50)
+                                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.deepBrown))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Spacer()
+                    }
+                    .padding(24)
+                } else {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+            }
+
+            if let d = m.dialog {
+                WebDialogPopup(dialog: d) { m.dialog = nil }
+                    .zIndex(5)
+            }
         }
-        guard let a = mins(l.start), let b = mins(l.end) else { return false }
-        return a <= now && now < b
+        .task { await find() }
     }
 
-    private func lessonRow(_ l: MLesson) -> some View {
-        let now = isNow(l)
-        return HStack(spacing: 12) {
-            Text(Fmt.n(l.slot))
-                .font(.system(.headline, design: .rounded).monospacedDigit())
-                .foregroundColor(now ? .white : Theme.fg)
-                .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(now ? Theme.deepBrown : Theme.surface2))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(l.className)
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundColor(Theme.fg)
-                Text(Fmt.ar("\(l.start) - \(l.end)"))
-                    .font(.caption)
-                    .foregroundColor(Theme.muted)
+    private var title: String {
+        let name = item.title
+        if let p = item.period { return "\(name) · الحصة \(Fmt.n(p))" }
+        return name
+    }
+
+    private func find() async {
+        problem = nil
+        needsLogin = false
+        if Weekdays.minutes(of: Date()) < item.start {
+            problem = "التحضير في مدرستي يبدأ مع بداية الحصة"
+            return
+        }
+        if let l = m.todaysLesson(for: item) { lesson = l; return }
+        await m.syncToday()
+        if let l = m.todaysLesson(for: item) { lesson = l; return }
+        if !m.isOnSchoolSite || m.lastError == MadrasatiError.notLoggedIn.errorDescription {
+            problem = "سجّل الدخول إلى مدرستي أولًا"
+            needsLogin = true
+        } else if let e = m.lastError {
+            problem = e
+        } else {
+            problem = "لم أجد هذه الحصة في جدول مدرستي اليوم"
+        }
+    }
+}
+
+/// شريط أعلى النوافذ: رجوع أو إغلاق، والعنوان، وزر معلومات اختياري.
+struct SheetTopBar: View {
+    let title: String
+    var back: (() -> Void)?
+    var close: () -> Void
+    var info: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let b = back {
+                round("chevron.right", "رجوع", b)
+            } else {
+                round("xmark", "إغلاق", close)
             }
             Spacer()
-            if l.hasAttendance {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundColor(Theme.green)
-                    .accessibilityLabel("محضّرة")
+            Text(title)
+                .font(.system(.headline, design: .rounded))
+                .foregroundColor(Theme.onBg)
+                .lineLimit(1)
+            Spacer()
+            if let i = info {
+                round("info.circle", "ردود مدرستي", i)
+            } else {
+                Color.clear.frame(width: 40, height: 40)
             }
-            Image(systemName: "chevron.left")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(Theme.muted)
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-            .fill(now ? SubjectColor.orange.soft : Theme.surface))
     }
 
-    // MARK: - Login
+    private func round(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(Theme.onBg)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Theme.onBg.opacity(0.08)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
 
-    private var login: some View {
+/// صفحة الدخول إلى مدرستي داخل التطبيق.
+struct MadrasatiLoginView: View {
+    var body: some View {
         MadrasatiWebView()
             .onAppear {
+                let m = Madrasati.shared
                 if m.webView.url == nil || !m.isOnSchoolSite {
                     m.webView.load(URLRequest(url: Madrasati.base))
                 }
             }
     }
+}
 
-    // MARK: - Diagnostics
+/// آخر ردود مدرستي الخام للتحقق.
+struct MadrasatiDiagnostics: View {
+    @ObservedObject private var m = Madrasati.shared
 
-    private var diagnostics: some View {
+    var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if m.diagnostics.isEmpty {
@@ -248,6 +279,7 @@ struct AttendanceSheet: View {
 /// شاشة تحضير حصة: الكل حاضر، والضغط على «غائب» أو «متأخر» لكل طالب.
 struct LectureAttendance: View {
     let lesson: MLesson
+    var onSaved: () -> Void = {}
     @ObservedObject private var m = Madrasati.shared
     @State private var info: Madrasati.PageInfo?
     @State private var marks: [Int: MMark] = [:]
@@ -255,6 +287,8 @@ struct LectureAttendance: View {
     @State private var error: String?
     @State private var showPage = false
     @State private var confirmSend = false
+    @State private var saving = false
+    @State private var savedMessage: String?
 
     var body: some View {
         ZStack {
@@ -300,10 +334,20 @@ struct LectureAttendance: View {
             }
 
             if confirmSend {
-                ConfirmPopup(title: "إرسال التحضير إلى مدرستي؟", icon: "paperplane.fill",
+                ConfirmPopup(title: "حفظ التحضير في مدرستي؟", icon: "checkmark",
                              onYes: { send() },
                              onDismissed: { confirmSend = false })
                     .zIndex(3)
+            }
+
+            if saving {
+                Color.black.opacity(0.2).ignoresSafeArea()
+                ProgressView().scaleEffect(1.3)
+            }
+
+            if let t = savedMessage {
+                MessagePopup(text: t) { savedMessage = nil; onSaved() }
+                    .zIndex(4)
             }
         }
         .task { await openPage() }
@@ -400,7 +444,7 @@ struct LectureAttendance: View {
             .accessibilityLabel(showPage ? "قائمة الطلاب" : "صفحة مدرستي")
 
             Button { confirmSend = true } label: {
-                Label("إرسال", systemImage: "paperplane.fill")
+                Label("حفظ", systemImage: "checkmark")
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
@@ -408,22 +452,29 @@ struct LectureAttendance: View {
                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.deepBrown))
             }
             .buttonStyle(.plain)
-            .disabled(info?.hasForm != true || loading)
+            .disabled(info?.hasForm != true || loading || saving)
             .opacity(info?.hasForm == true && !loading ? 1 : 0.5)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
     }
 
-    /// يعبّئ الصفحة الأصلية ثم يضغط زرّها «حفظ»، ويعرض الصفحة ليرى المعلم النتيجة.
+    /// يعبّئ الصفحة الأصلية ثم يضغط زرّها «حفظ»، ثم «حفظ» في نافذة «تأكيد الرصد» إن ظهرت.
+    /// إن لم يتأكد الحفظ تُعرض الصفحة ليرى المعلم النتيجة بنفسه.
     private func send() {
         Task {
+            saving = true
+            defer { saving = false }
             do {
                 _ = try await m.fill(marks)
-                // إن فتحت مدرستي نافذة «تأكيد الرصد» يراها المعلم في الصفحة ويضغط «حفظ» فيها بنفسه.
-                let state = try await m.pressSave()
-                withAnimation { showPage = true }
-                if state == .noButton { error = "لم أجد زر «حفظ» في الصفحة." }
+                switch try await m.pressSave() {
+                case .saved:
+                    savedMessage = "تم الحفظ في مدرستي"
+                case .noButton:
+                    error = "لم أجد زر «حفظ» في الصفحة."
+                case .needsReason, .unknown:
+                    withAnimation { showPage = true }
+                }
             } catch {
                 self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
@@ -509,9 +560,9 @@ struct ImportWeekPopup: View {
                         stat(Set(lessons.map(\.subject).filter { !$0.isEmpty }).count, "مواد")
                     }
                 }
-                HStack(spacing: 10) {
-                    choice("نعم") { close { onYes() } }
-                    choice("لا") { close(nil) }
+                HStack(spacing: 28) {
+                    choice("checkmark", "نعم", Theme.green) { close { onYes() } }
+                    choice("xmark", "لا", .red) { close(nil) }
                 }
             }
             .padding(20)
@@ -536,15 +587,16 @@ struct ImportWeekPopup: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
     }
 
-    private func choice(_ title: String, _ action: @escaping () -> Void) -> some View {
+    /// زر دائري بأيقونة فقط: ✓ أخضر أو ✗ أحمر.
+    private func choice(_ icon: String, _ label: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(Theme.fg)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: 58, height: 58)
+                .background(Circle().fill(color))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }

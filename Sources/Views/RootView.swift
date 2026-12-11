@@ -23,6 +23,8 @@ struct RootView: View {
     @State private var showProfile = false
     @State private var showCalendar = false
     @State private var showAttendance = false
+    @State private var attendItem: ClassItem?
+    @State private var showWeCan = false
     @State private var confirmClear = false
     @State private var choosePrint = false
     @State private var printLandscape: Bool?
@@ -58,7 +60,9 @@ struct RootView: View {
                 ZStack {
                     if mode == .day {
                         DayView(selectedDay: $selectedDay, onCalendar: { showCalendar = true },
-                                onAttendance: { showAttendance = true })
+                                onAttendance: { showAttendance = true },
+                                onLesson: { attendItem = $0 },
+                                onSendAbsences: { showWeCan = true })
                             .id("day-page")
                             .transition(.move(edge: .leading))
                     } else {
@@ -148,6 +152,20 @@ struct RootView: View {
         .background(
             Color.clear.fullScreenCover(isPresented: $showAttendance) {
                 AttendanceSheet()
+                    .environment(\.locale, Fmt.locale)
+                    .accentColor(Theme.deepBrown)
+            }
+        )
+        .background(
+            Color.clear.fullScreenCover(item: $attendItem) { item in
+                LessonAttendanceSheet(item: item)
+                    .environment(\.locale, Fmt.locale)
+                    .accentColor(Theme.deepBrown)
+            }
+        )
+        .background(
+            Color.clear.fullScreenCover(isPresented: $showWeCan) {
+                WeCanSendSheet()
                     .environment(\.locale, Fmt.locale)
                     .accentColor(Theme.deepBrown)
             }

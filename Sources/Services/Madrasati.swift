@@ -114,6 +114,16 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return lessons.sorted { $0.slot < $1.slot }
     }
 
+    /// حصة مدرستي اليوم المطابقة لحصة من جدول المعلم: برقم الحصة، وإلا باسم الفصل.
+    func todaysLesson(for item: ClassItem) -> MLesson? {
+        let list = todaysLessons
+        if let p = item.period, let l = list.first(where: { $0.slot == p }) { return l }
+        let name = Fmt.ar(item.className ?? "").trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return nil }
+        let same = list.filter { Fmt.ar($0.className).trimmingCharacters(in: .whitespaces) == name }
+        return same.count == 1 ? same[0] : nil
+    }
+
     private func note(_ s: String) {
         diagnostics.append(s.count > 3000 ? String(s.prefix(3000)) + "…" : s)
         if diagnostics.count > 12 { diagnostics.removeFirst(diagnostics.count - 12) }
@@ -497,26 +507,98 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return raw
     }
 
-    /// يضغط زر «حفظ» الأصلي في الصفحة.
+    /// يضغط زر «حفظ» الأصلي في الصفحة (بعد تأكيد المعلم في التطبيق).
     /// بعده تتحقق الصفحة من الأسباب، ثم إن وُجد غائب جديد تفتح نافذتها «تأكيد الرصد» (#absenceAlertModal)
-    /// بأسماء الغائبين وزر «حفظ» ثانٍ (#btnConfirmAbsenceAlert)؛ لا نضغطه، يراه المعلم ويضغطه بنفسه.
+    /// بأسماء الغائبين وزر «حفظ» ثانٍ (#btnConfirmAbsenceAlert) فنضغطه أيضًا، إلا إن طلبت سببًا للتعديل
+    /// (#editReason أو #DirectorRecordReason) فيكتبه المعلم بنفسه في الصفحة.
     /// بعد النجاح تنتقل الصفحة إلى redirectUrl (صفحة الجدول)، والأخطاء تظهر في رسالة الصفحة (showMessage) لا في alert.
     func pressSave() async throws -> SaveState {
         let raw = try await js("""
         const b = document.querySelector('button[name="SendAttend"]');
-        if (!b) return JSON.stringify({ok: false, modal: false});
+        if (!b) return JSON.stringify({state: 'noButton'});
         b.scrollIntoView({block: 'center'});
         b.click();
-        await new Promise(r => setTimeout(r, 600));
         const m = document.querySelector('#absenceAlertModal');
-        return JSON.stringify({ok: true, modal: !!(m && m.classList.contains('show'))});
+        for (let i = 0; i < 20; i++) {
+          await new Promise(r => setTimeout(r, 150));
+          if (m && m.classList.contains('show')) break;
+        }
+        if (!(m && m.classList.contains('show'))) return JSON.stringify({state: 'pressed'});
+        if (m.querySelector('#editReason') || m.querySelector('#DirectorRecordReason')) return JSON.stringify({state: 'needsReason'});
+        const c = m.querySelector('#btnConfirmAbsenceAlert');
+        if (!c) return JSON.stringify({state: 'needsReason'});
+        c.click();
+        return JSON.stringify({state: 'confirmed'});
         """)
         note("حفظ: \(raw)")
-        if !raw.contains("\"ok\":true") { return .noButton }
-        return raw.contains("\"modal\":true") ? .needsConfirm : .pressed
+        if raw.contains("\"noButton\"") { return .noButton }
+        if raw.contains("\"needsReason\"") { return .needsReason }
+        // النجاح: تنتقل الصفحة من صفحة التحضير إلى صفحة الجدول.
+        for _ in 0..<40 {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if let p = webView.url?.path.lowercased(), !p.contains("attendstudents"), !p.contains("managelecture") {
+                note("حُفظ التحضير: \(p)")
+                return .saved
+            }
+        }
+        return .unknown
     }
 
-    enum SaveState { case noButton, pressed, needsConfirm }
+    enum SaveState { case noButton, saved, needsReason, unknown }
+
+    // MARK: - غياب اليوم (للإرسال إلى WE CAN)
+
+    struct DayAbsences {
+        /// اسم الفصل كما في مدرستي ← أسماء الغائبين فيه (من كل حصصه اليوم).
+        var byClass: [String: [String]] = [:]
+        /// فصول حصصها اليوم لم يُرصد حضورها بعد في مدرستي.
+        var notRecorded: [String] = []
+    }
+
+    /// يقرأ الغائبين من صفحات تحضير حصص اليوم في مدرستي، قراءة فقط بلا أي ضغط.
+    /// الغائب: «غائب» (Attend=12) أو حالة غياب محفوظة (AttendStatusId ١ أو ٢ أو ٦).
+    func todaysAbsences() async -> DayAbsences? {
+        await syncToday()
+        if lastError != nil { return nil }
+        busy = true
+        defer { busy = false }
+        var out = DayAbsences()
+        do {
+            for l in todaysLessons {
+                let name = l.className.trimmingCharacters(in: .whitespaces)
+                if out.byClass[name] == nil { out.byClass[name] = [] }
+                guard l.hasAttendance, let url = lectureURL(l) else {
+                    if !out.notRecorded.contains(name) { out.notRecorded.append(name) }
+                    continue
+                }
+                try await load(url)
+                let raw = try await js("""
+                const absent = new Set(['1', '2', '6']);
+                const names = [];
+                document.querySelectorAll('tr.attend-row').forEach(tr => {
+                  const a = tr.querySelector('input[name^="Attend["]:checked');
+                  const s = tr.querySelector('input[name$=".AttendStatusId"]:checked');
+                  const old = tr.getAttribute('data-old-status');
+                  const isAbsent = (a && a.value === '12') || (s && absent.has(s.value)) || (!a && !s && old !== null && absent.has(old));
+                  if (!isAbsent) return;
+                  const n = tr.querySelector('input[name$=".StudentName"]');
+                  names.push((tr.getAttribute('data-student-name') || (n ? n.value : '')).trim());
+                });
+                return JSON.stringify({rows: document.querySelectorAll('tr.attend-row').length, names: names});
+                """)
+                guard let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { continue }
+                note("غياب \(name) الحصة \(l.slot): \((obj["names"] as? [String])?.count ?? 0) من \(obj["rows"] ?? 0)")
+                for n in (obj["names"] as? [String]) ?? [] where !n.isEmpty && !(out.byClass[name] ?? []).contains(n) {
+                    out.byClass[name, default: []].append(n)
+                }
+            }
+            return out
+        } catch {
+            lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            note("خطأ: \(lastError ?? "")")
+            return nil
+        }
+    }
 
     // MARK: - Page dialogs → نوافذ التطبيق
 
