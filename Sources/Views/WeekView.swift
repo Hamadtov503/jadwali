@@ -365,7 +365,7 @@ struct WeekView: View {
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
                             .minimumScaleFactor(0.6)
-                        if item.className != nil && !item.subject.isEmpty && store.settings.subjects.count > 1 {
+                        if item.className != nil && store.settings.subjects.count > 1 && store.settings.subjects.contains(item.subject) {
                             Text(item.subject)
                                 .font(.system(size: 9, weight: .medium))
                                 .foregroundColor(item.color.ink.opacity(0.8))

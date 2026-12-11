@@ -427,8 +427,9 @@ struct ClassRow: View {
                                 .lineLimit(1)
                             if state == .now { NowTag() }
                         }
-                        if !item.meta.isEmpty {
-                            Text(item.meta)
+                        let meta = item.meta(knownSubjects: Store.shared.settings.subjects)
+                        if !meta.isEmpty {
+                            Text(meta)
                                 .font(.caption)
                                 .foregroundColor(Theme.muted)
                                 .lineLimit(1)

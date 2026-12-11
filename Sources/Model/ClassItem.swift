@@ -63,9 +63,13 @@ struct ClassItem: Codable, Identifiable, Equatable {
         return subject
     }
     /// السطر الثاني: المادة (إن كان العنوان فصلًا) ثم القاعة والمعلم.
-    var meta: String {
+    var meta: String { meta(knownSubjects: nil) }
+
+    /// مثل `meta`، لكن المادة تظهر فقط إن كانت من مواد الإعدادات (لا أسماء الدروس من مدرستي).
+    func meta(knownSubjects: [String]?) -> String {
         let hasClass = !(className ?? "").isEmpty
-        return [hasClass ? subject : "", room, teacher].filter { !$0.isEmpty }.joined(separator: " · ")
+        let showSubject = hasClass && (knownSubjects?.contains(subject) ?? true)
+        return [showSubject ? subject : "", room, teacher].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     func overlaps(_ other: ClassItem) -> Bool {

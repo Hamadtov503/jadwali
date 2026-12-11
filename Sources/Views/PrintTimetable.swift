@@ -176,7 +176,7 @@ struct PrintableTimetable: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.6)
-                if item.className != nil && !item.subject.isEmpty {
+                if item.className != nil && store.settings.subjects.contains(item.subject) {
                     Text(item.subject)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundColor(item.color.ink.opacity(0.8))

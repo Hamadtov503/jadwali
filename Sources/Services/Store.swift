@@ -206,7 +206,7 @@ final class Store: ObservableObject {
         var imported: [ClassItem] = []
         for l in lessons.sorted(by: { ($0.weekday, $0.slot) < ($1.weekday, $1.slot) }) {
             let className = Fmt.ar(l.className)
-            let subject = Fmt.ar(l.subject)
+            let subject = Self.subjectName(Fmt.ar(l.subject), known: s.subjects)
             var cls: SchoolClass? = nil
             if !className.isEmpty {
                 if let c = s.classes.first(where: { $0.name == className }) {
@@ -227,6 +227,26 @@ final class Store: ObservableObject {
         isExample = false
         reflow()
         save()
+    }
+
+    /// اسم المادة فقط من حقل مدرستي، دون اسم الدرس.
+    /// إن كانت للمعلم مواد في الإعدادات تُستخدم هي (المطابقة، أو الوحيدة)؛ وإلا يؤخذ الجزء الأول قبل الفاصل.
+    static func subjectName(_ raw: String, known: [String]) -> String {
+        let r = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !r.isEmpty else { return "" }
+        var base = r
+        for sep in [" - ", " – ", " — ", "-", "–", ":", "(", "|", "/", "،"] {
+            if let range = base.range(of: sep) {
+                base = String(base[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        let lessonWords = ["الدرس", "درس", "الوحدة", "وحدة", "الفصل الدراسي"]
+        if lessonWords.contains(where: { base.hasPrefix($0) }) { base = "" }
+        let names = known.filter { !$0.isEmpty }
+        if let k = names.first(where: { r.contains($0) || (!base.isEmpty && $0.contains(base)) }) { return k }
+        if names.count == 1 { return names[0] }
+        if !names.isEmpty { return "" }
+        return base
     }
 
     /// الحصة الموجودة في رقم حصة معيّن من يوم معيّن.
