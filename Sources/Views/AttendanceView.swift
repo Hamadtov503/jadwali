@@ -391,9 +391,10 @@ struct LectureAttendance: View {
         Task {
             do {
                 _ = try await m.fill(marks)
-                let pressed = try await m.pressSave()
+                // إن فتحت مدرستي نافذة «تأكيد الرصد» يراها المعلم في الصفحة ويضغط «حفظ» فيها بنفسه.
+                let state = try await m.pressSave()
                 withAnimation { showPage = true }
-                if !pressed { error = "لم أجد زر «حفظ» في الصفحة." }
+                if state == .noButton { error = "لم أجد زر «حفظ» في الصفحة." }
             } catch {
                 self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }

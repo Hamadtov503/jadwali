@@ -14,7 +14,12 @@ struct MLesson: Codable, Identifiable, Equatable {
     let end: String
     let dateTicks: String
     let hasAttendance: Bool
+    /// رقم المدرسة المشفر (مدرستي تسمّيه SchoolIdDec رغم أنه المشفر).
     let schoolIdDec: String
+    /// `Id` في GetCal: رقم الحصة في الجدول (IdSchedule في رابط التحضير).
+    var scheduleId: String? = nil
+    /// `LectureClassIdEnc` في GetCal (lectureClassId في رابط التحضير).
+    var lectureClassIdEnc: String? = nil
 }
 
 /// طالب في صفحة التحضير. `index` هو رقمه في نموذج مدرستي (List[index] و Attend[index]).
@@ -233,7 +238,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             // ٢) صفحة الجدول: منها #_hndSchoolId ورمز الحماية.
             try await load(Self.base.appendingPathComponent("Teacher/TimeTable/Index/\(sid)"))
 
-            // ٣) GetCal لليوم.
+            // ٣) GetCal لليوم: Date يحدد الأسبوع (من الأحد إلى السبت)، و index يوم الأسبوع فيه
+            // (٠ الأحد … ٦ السبت) كما في تبويبات الأيام في الصفحة (getdata(0..6)).
+            // الصفحة نفسها لا ترسل رمز الحماية مع هذا الطلب.
             let now = Date()
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
@@ -248,9 +255,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             body.append('Date', \(jsString(dateText)));
             body.append('index', '\(dayIndex)');
             body.append('SchoolId', sid);
-            const tok = document.querySelector('input[name=__RequestVerificationToken]');
-            if (tok) body.append('__RequestVerificationToken', tok.value);
-            const r = await fetch('/Teacher/TimeTable/GetCal', {
+            const linkEl = document.querySelector('#_hndlink');
+            const r = await fetch((linkEl && linkEl.value) || '/Teacher/TimeTable/GetCal', {
               method: 'POST', credentials: 'include',
               headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'},
               body: body.toString()
@@ -276,7 +282,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             if text.contains("<html") { throw MadrasatiError.notLoggedIn }
             throw MadrasatiError.failed("رد الجدول ليس بالصيغة المتوقعة.")
         }
-        if let vacation = Self.find("IsVacation", in: obj) as? Bool, vacation { return [] }
+        // IsVacation يصل نصًّا «Yes» / «No».
+        if let v = Self.find("IsVacation", in: obj),
+           (v as? Bool) == true || ["yes", "true", "1"].contains("\(v)".lowercased()) { return [] }
         guard let list = Self.find("TimeTable", in: obj) as? [[String: Any]] else { return [] }
         func str(_ d: [String: Any], _ k: String) -> String {
             guard let v = d.first(where: { $0.key.lowercased() == k.lowercased() })?.value else { return "" }
@@ -293,8 +301,12 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                            start: Self.clock(str(d, "StartTime")),
                            end: Self.clock(str(d, "EndTime")),
                            dateTicks: str(d, "DateTicks"),
-                           hasAttendance: ["true", "1"].contains(str(d, "HasAttendance").lowercased()),
-                           schoolIdDec: str(d, "SchoolIdDec"))
+                           // الصفحة تعرض «تم رصد الحضور» حين AttendStudentCount > 0.
+                           hasAttendance: ["true", "1"].contains(str(d, "HasAttendance").lowercased())
+                               || (Int(str(d, "AttendStudentCount")) ?? 0) > 0,
+                           schoolIdDec: str(d, "SchoolIdDec"),
+                           scheduleId: str(d, "Id").isEmpty ? nil : str(d, "Id"),
+                           lectureClassIdEnc: str(d, "LectureClassIdEnc").isEmpty ? nil : str(d, "LectureClassIdEnc"))
         }
     }
 
@@ -308,23 +320,30 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return nil
     }
 
-    /// «07:45» من «07:45:00» أو ما يشبهها.
-    private static func clock(_ s: String) -> String {
-        if let r = s.range(of: #"\d{1,2}:\d{2}"#, options: .regularExpression) { return String(s[r]) }
-        return s
+    /// «13:15» من «01:15 م» (مدرستي ترسل الوقت بنظام ١٢ ساعة مع ص/م)، أو «07:45» من «07:45:00».
+    static func clock(_ s: String) -> String {
+        guard let r = s.range(of: #"(\d{1,2}):(\d{2})"#, options: .regularExpression) else { return s }
+        let parts = s[r].split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return String(s[r]) }
+        var h = parts[0]
+        if s.contains("م") || s.uppercased().contains("PM") { h = h % 12 + 12 }
+        else if s.contains("ص") || s.uppercased().contains("AM") { h = h % 12 }
+        return String(format: "%02d:%02d", h, parts[1])
     }
 
     // MARK: - Attendance page
 
+    /// رابط زر «الحضور والتحفيز» نفسه في صفحة الجدول:
+    /// /SchoolSchedule/AttendStudents?Id={SchoolIdDec}&IdSchedule={Id}&dateAttend={DateTicks}&lectureClassId={LectureClassIdEnc}
     func lectureURL(_ l: MLesson) -> URL? {
-        var c = URLComponents(url: Self.base.appendingPathComponent("SchoolSchedule/Schedule/ManageLecture"),
+        guard let sched = l.scheduleId, let lc = l.lectureClassIdEnc else { return nil }
+        var c = URLComponents(url: Self.base.appendingPathComponent("SchoolSchedule/AttendStudents"),
                               resolvingAgainstBaseURL: false)
         c?.queryItems = [
-            URLQueryItem(name: "SchoolId", value: l.schoolIdDec),
-            URLQueryItem(name: "lectureId", value: String(l.slot)),
-            URLQueryItem(name: "dateTicks", value: l.dateTicks),
-            URLQueryItem(name: "subjectId", value: l.subjectId),
-            URLQueryItem(name: "classroomId", value: l.classRoomId),
+            URLQueryItem(name: "Id", value: l.schoolIdDec),
+            URLQueryItem(name: "IdSchedule", value: sched),
+            URLQueryItem(name: "dateAttend", value: l.dateTicks),
+            URLQueryItem(name: "lectureClassId", value: lc),
         ]
         return c?.url
     }
@@ -337,7 +356,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     /// يفتح صفحة التحضير الأصلية ويقرأ الطلاب منها.
     func openLecture(_ l: MLesson) async throws -> PageInfo {
-        guard let url = lectureURL(l) else { throw MadrasatiError.failed("رابط الحصة غير صالح.") }
+        guard let url = lectureURL(l) else { throw MadrasatiError.failed("حدّث حصص اليوم من مدرستي ثم افتح الحصة.") }
         try await load(url)
         let raw = try await js("""
         const rows = Array.from(document.querySelectorAll('tr.attend-row'));
@@ -354,7 +373,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return JSON.stringify({
           students: students,
           hasForm: !!document.querySelector('form#SaveAttendStudents'),
-          hasLate: !!document.querySelector('input[name^="Attend["][value="34"]'),
+          // زر «متأخر» موجود دائمًا لكن مدرستي تخفيه (display:none) حين لا تسمح به؛ نتبع ما تعرضه.
+          hasLate: Array.from(document.querySelectorAll('input[name^="Attend["][value="34"]'))
+                     .some(el => el.parentElement && el.parentElement.style.display !== 'none'),
           title: document.title
         });
         """)
@@ -403,6 +424,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
         for (const i of late) {
           pick('input[name="Attend[' + i + ']"][value="34"]');
+          // متأخر بدون عذر (٣)، وبعذر (٤). يظهر في div.delay-div بعد اختيار متأخر.
+          pick('input[name="List[' + i + '].AttendStatusId"][value="3"]');
         }
         return JSON.stringify({absent: absent.length, late: late.length, missing: missing});
         """)
@@ -411,17 +434,25 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     /// يضغط زر «حفظ» الأصلي في الصفحة.
-    func pressSave() async throws -> Bool {
+    /// بعده تتحقق الصفحة من الأسباب، ثم إن وُجد غائب جديد تفتح نافذتها «تأكيد الرصد» (#absenceAlertModal)
+    /// بأسماء الغائبين وزر «حفظ» ثانٍ (#btnConfirmAbsenceAlert)؛ لا نضغطه، يراه المعلم ويضغطه بنفسه.
+    /// بعد النجاح تنتقل الصفحة إلى redirectUrl (صفحة الجدول)، والأخطاء تظهر في رسالة الصفحة (showMessage) لا في alert.
+    func pressSave() async throws -> SaveState {
         let raw = try await js("""
         const b = document.querySelector('button[name="SendAttend"]');
-        if (!b) return JSON.stringify({ok: false});
+        if (!b) return JSON.stringify({ok: false, modal: false});
         b.scrollIntoView({block: 'center'});
         b.click();
-        return JSON.stringify({ok: true});
+        await new Promise(r => setTimeout(r, 600));
+        const m = document.querySelector('#absenceAlertModal');
+        return JSON.stringify({ok: true, modal: !!(m && m.classList.contains('show'))});
         """)
         note("حفظ: \(raw)")
-        return raw.contains("\"ok\":true")
+        if !raw.contains("\"ok\":true") { return .noButton }
+        return raw.contains("\"modal\":true") ? .needsConfirm : .pressed
     }
+
+    enum SaveState { case noButton, pressed, needsConfirm }
 
     // MARK: - Page dialogs → نوافذ التطبيق
 

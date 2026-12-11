@@ -30,7 +30,8 @@ https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
 ## التحضير في منصة مدرستي (`Services/Madrasati.swift`، `Views/AttendanceView.swift`)
 - نافذة WKWebView واحدة (`Madrasati.shared.webView`) على https://schools.madrasati.sa، يدخل منها المعلم بنفسه. التطبيق لا يقرأ ولا يحفظ أي كلمة مرور؛ الجلسة في مخزن WebKit الافتراضي.
 - بيانات مدرستي (حصص اليوم) في `Application Support/madrasati.json` فقط، مستثناة من النسخ الاحتياطي، ولا تدخل في ملف النسخة الاحتياطية ولا GitHub. لا تضف أي بيانات طلاب أو ردود حقيقية إلى المستودع.
-- الجدول: صفحة `/Teacher/TimeTable/Index/{SchoolId}` ثم `fetch` إلى `/Teacher/TimeTable/GetCal` من داخل الصفحة.
-- التحضير: تُفتح صفحة `ManageLecture` الأصلية، تُعبّأ أزرارها بـ JavaScript (حاضر ٠، غائب ١٢ مع AttendStatusId=٢، متأخر ٣٤)، ثم يُضغط زر «حفظ» الأصلي بعد تأكيد المعلم. لا نرسل طلب الحفظ بأنفسنا.
+- الجدول: صفحة `/Teacher/TimeTable/Index/{SchoolId}` ثم `fetch` إلى `/Teacher/TimeTable/GetCal` (الرابط في `#_hndlink`) من داخل الصفحة، بالحقول `Date` و`index` و`SchoolId` فقط (بلا رمز حماية). `Date` يحدد الأسبوع (الأحد–السبت) و`index` يوم الأسبوع فيه (٠ الأحد … ٦ السبت). `IsVacation` نص «Yes»/«No». الأوقات بنظام ١٢ ساعة مع ص/م.
+- التحضير: تُفتح صفحة زر «الحضور والتحفيز» نفسها: `/SchoolSchedule/AttendStudents?Id={SchoolIdDec}&IdSchedule={Id}&dateAttend={DateTicks}&lectureClassId={LectureClassIdEnc}` (من GetCal). تُعبّأ أزرارها بـ JavaScript: حاضر `Attend=0` (AttendStatusId=0)، غائب `Attend=12` (AttendStatusId: ٢ بدون عذر، ١ بعذر)، متأخر `Attend=34` (AttendStatusId: ٣ بدون عذر، ٤ بعذر). زر «متأخر» تخفيه مدرستي أحيانًا (display:none)، فلا يظهر في التطبيق حينها. ثم يُضغط زر «حفظ» الأصلي بعد تأكيد المعلم. لا نرسل طلب الحفظ بأنفسنا.
+- بعد «حفظ»: إن وُجد غائب جديد تفتح الصفحة نافذة «تأكيد الرصد» بأسماء الغائبين وزر «حفظ» ثانٍ يضغطه المعلم بنفسه في الصفحة المعروضة. الحفظ بـ ajax، وعند النجاح تنتقل الصفحة إلى صفحة الجدول؛ الأخطاء تظهر برسالة الصفحة (showMessage) لا بـ alert.
 - رسائل الصفحة (alert/confirm) تظهر بنوافذ التطبيق (`WebDialogPopup`).
 - شاشة «ردود مدرستي» (أيقونة المعلومات) تعرض آخر الردود الخام للتحقق من القيم غير المؤكدة.
