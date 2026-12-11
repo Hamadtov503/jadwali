@@ -66,6 +66,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     let webView: WKWebView
     private var navWaiter: CheckedContinuation<Void, Error>?
+    private var navToken = 0
     private let fileURL: URL
 
     private struct Saved: Codable {
@@ -137,12 +138,16 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         parkIfNeeded()
         navWaiter?.resume(throwing: MadrasatiError.failed("أُلغي التحميل"))
         navWaiter = nil
+        navToken += 1
+        let token = navToken
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             navWaiter = c
             webView.load(URLRequest(url: url))
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 40_000_000_000)
-                if let w = self?.navWaiter { self?.navWaiter = nil; w.resume(throwing: MadrasatiError.timeout) }
+                guard let self = self, self.navToken == token, let w = self.navWaiter else { return }
+                self.navWaiter = nil
+                w.resume(throwing: MadrasatiError.timeout)
             }
         }
         if !isOnSchoolSite { throw MadrasatiError.notLoggedIn }
