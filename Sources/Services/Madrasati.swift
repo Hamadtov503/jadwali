@@ -108,10 +108,22 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         try? url.setResourceValues(values)
     }
 
-    /// حصص اليوم المحفوظة (إن كانت مزامنتها اليوم).
-    var todaysLessons: [MLesson] {
-        guard let d = lessonsDate, Calendar.current.isDateInToday(d) else { return [] }
+    /// اليوم المختار في شاشة التحضير (اليوم أو يوم سابق قريب).
+    @Published var selectedDay: Date = Calendar.current.startOfDay(for: Date())
+
+    /// حصص اليوم المختار المحفوظة (إن كانت آخر مزامنة له).
+    var shownLessons: [MLesson] {
+        guard let d = lessonsDate, Calendar.current.isDate(d, inSameDayAs: selectedDay) else { return [] }
         return lessons.sorted { $0.slot < $1.slot }
+    }
+
+    /// آخر سبعة أيام حتى اليوم، بلا الجمعة والسبت، من الأقدم إلى اليوم.
+    var recentDays: [Date] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        return (0..<7).reversed()
+            .compactMap { cal.date(byAdding: .day, value: -$0, to: today) }
+            .filter { ![5, 6].contains(Weekdays.weekday(of: $0)) || cal.isDate($0, inSameDayAs: today) }
     }
 
     private func note(_ s: String) {
@@ -217,6 +229,12 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     // MARK: - Timetable
 
     func syncToday() async {
+        selectedDay = Calendar.current.startOfDay(for: Date())
+        await sync()
+    }
+
+    /// يجلب حصص اليوم المختار (`selectedDay`).
+    func sync() async {
         busy = true
         lastError = nil
         defer { busy = false }
@@ -241,7 +259,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             // ٣) GetCal لليوم: Date يحدد الأسبوع (من الأحد إلى السبت)، و index يوم الأسبوع فيه
             // (٠ الأحد … ٦ السبت) كما في تبويبات الأيام في الصفحة (getdata(0..6)).
             // الصفحة نفسها لا ترسل رمز الحماية مع هذا الطلب.
-            let now = Date()
+            let now = selectedDay
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
             f.calendar = Calendar(identifier: .gregorian)
