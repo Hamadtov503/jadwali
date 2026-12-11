@@ -428,10 +428,23 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let hasLate: Bool
     }
 
+    /// صفحة الحضور تجلب صفوف الطلاب بطلب منفصل بعد اكتمال تحميلها: ننتظر ظهورها (حتى ١٥ ثانية).
+    func waitForRows() async {
+        _ = try? await js("""
+        for (let i = 0; i < 60; i++) {
+          if (document.querySelector('tr.attend-row')) break;
+          await new Promise(r => setTimeout(r, 250));
+        }
+        await new Promise(r => setTimeout(r, 300));
+        return '';
+        """)
+    }
+
     /// يفتح صفحة التحضير الأصلية ويقرأ الطلاب منها.
     func openLecture(_ l: MLesson) async throws -> PageInfo {
         guard let url = lectureURL(l) else { throw MadrasatiError.failed("حدّث حصص اليوم من مدرستي ثم افتح الحصة.") }
         try await load(url)
+        await waitForRows()
         let raw = try await js("""
         const rows = Array.from(document.querySelectorAll('tr.attend-row'));
         const students = rows.map((tr, n) => {
@@ -572,6 +585,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                     continue
                 }
                 try await load(url)
+                await waitForRows()
                 let raw = try await js("""
                 const absent = new Set(['1', '2', '6']);
                 const names = [];

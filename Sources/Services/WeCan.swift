@@ -128,17 +128,33 @@ final class WeCan: NSObject, ObservableObject, WKNavigationDelegate {
           if (p.grade === 1) { out.push({name: c.name, skipped: true, ids: [], unmatched: []}); continue; }
           const cls = d.classes.find(x => (x.year_id || 0) === year && x.grade === p.grade && norm(x.label) === p.label);
           if (!cls) { out.push({name: c.name, classId: null, ids: [], unmatched: c.absent}); continue; }
-          const pool = d.students.filter(s => s.class_id === cls.id && s.active).map(s => ({id: s.id, w: words(s.name)}));
-          const keyOf = (w, k) => k === 0 ? [w[0], w[1], w[w.length - 1]].join('|') : k === 1 ? [w[0], w[w.length - 1]].join('|') : [w[0], w[1]].join('|');
+          const toPool = list => list.filter(s => s.active).map(s => ({id: s.id, w: words(s.name)}));
+          const pool = toPool(d.students.filter(s => s.class_id === cls.id));
+          // طلاب الشعب الأخرى من الصف نفسه (قد تختلف شعبة الطالب بين مدرستي والموقع).
+          const gradeIds = d.classes.filter(x => (x.year_id || 0) === year && x.grade === p.grade && x.id !== cls.id).map(x => x.id);
+          const gradePool = toPool(d.students.filter(s => gradeIds.includes(s.class_id)));
+          // المفاتيح من الأدق إلى الأعم: الاسم كاملًا، ثم الأول والأب والجد والعائلة، ثم الأول والأب والعائلة، ثم الأول والعائلة، ثم الأول والأب.
+          const KEYS = [
+            w => w.join('|'),
+            w => w.length >= 4 ? [w[0], w[1], w[2], w[w.length - 1]].join('|') : null,
+            w => [w[0], w[1], w[w.length - 1]].join('|'),
+            w => [w[0], w[w.length - 1]].join('|'),
+            w => [w[0], w[1]].join('|'),
+          ];
+          const find = (list, w, levels) => {
+            for (let k = 0; k < levels; k++) {
+              const key = KEYS[k](w);
+              if (!key) continue;
+              const found = list.filter(s => s.w.length >= 2 && KEYS[k](s.w) === key);
+              if (found.length === 1) return found[0];
+              if (found.length > 1) return null;
+            }
+            return null;
+          };
           const ids = [], unmatched = [];
           for (const name of c.absent) {
             const w = words(name);
-            let hit = null;
-            for (let k = 0; k < 3 && !hit && w.length >= 2; k++) {
-              const key = keyOf(w, k);
-              const found = pool.filter(s => s.w.length >= 2 && keyOf(s.w, k) === key);
-              if (found.length === 1) hit = found[0];
-            }
+            const hit = w.length >= 2 ? (find(pool, w, KEYS.length) || find(gradePool, w, 3)) : null;
             if (hit) { if (!ids.includes(hit.id)) ids.push(hit.id); } else unmatched.push(name);
           }
           out.push({name: c.name, classId: cls.id, className: cls.grade + '/' + cls.label, ids, unmatched});
