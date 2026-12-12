@@ -196,6 +196,7 @@ struct SimpleGrid<Item: Hashable, Cell: View>: View {
 struct Chip: View {
     let title: String
     var color: SubjectColor? = nil
+    var icon: String? = nil
     let selected: Bool
     let action: () -> Void
 
@@ -204,6 +205,9 @@ struct Chip: View {
             HStack(spacing: 6) {
                 if let c = color {
                     Circle().fill(c.main).frame(width: 10, height: 10)
+                }
+                if let i = icon {
+                    Image(systemName: i).font(.system(size: 14, weight: .semibold))
                 }
                 Text(title)
                     .font(.subheadline.weight(selected ? .semibold : .regular))

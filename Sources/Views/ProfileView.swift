@@ -146,8 +146,8 @@ struct ProfileView: View {
                 }
 
                 Section {
-                    SimpleGrid(items: [UserRole.teacher, .student], columns: 2) { r in
-                        Chip(title: r.title, selected: role == r) { role = r }
+                    SimpleGrid(items: [UserRole.student, .teacher], columns: 2) { r in
+                        Chip(title: r.title, icon: r.icon, selected: role == r) { role = r }
                     }
                     .padding(.vertical, 4)
                 }

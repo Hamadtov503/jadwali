@@ -696,12 +696,38 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let state: String
         let href: String?
         let data: String?
+        /// رقم المسار (المادة) في شجرة مدرستي؛ مفتاح قائمة دروسه في `lessonTrees`.
+        let track: String?
         /// [المسار، الوحدة (والفصل)، الدرس] بأرقام شجرة مدرستي.
-        let chain: [String]?
-        let path: [String]?
-        let lesson: String?
-        let index: Int?
-        let total: Int?
+        var chain: [String]?
+        var path: [String]?
+        var lesson: String?
+        var index: Int?
+        var total: Int?
+
+        /// الحصة نفسها بدرس اختاره المعلم من القائمة.
+        func choosing(_ t: TreeLesson, in list: [TreeLesson]) -> PrepCard {
+            var c = self
+            c.chain = t.chain; c.path = t.path; c.lesson = t.lesson
+            c.index = list.firstIndex(of: t); c.total = list.count
+            return c
+        }
+    }
+
+    /// درس من شجرة المسار بترتيبها: [المسار، الوحدة (والفصل)، الدرس] وعناوين الوحدات.
+    struct TreeLesson: Codable, Equatable, Hashable {
+        let chain: [String]
+        let path: [String]
+        let lesson: String
+    }
+
+    /// دروس كل مسار (بترتيب الشجرة) من آخر قراءة للأسبوع، لاختيار الدرس يدويًا.
+    @Published private(set) var lessonTrees: [String: [TreeLesson]] = [:]
+
+    /// دروس مسار الحصة.
+    func lessons(for c: PrepCard?) -> [TreeLesson] {
+        guard let t = c?.track else { return [] }
+        return lessonTrees[t] ?? []
     }
 
     /// الدرس المقترح للحصة المفتوحة في «تحضير الدرس».
@@ -763,10 +789,15 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
           await walk(track, [], [], 0);
           return trees[track] = flat;
         }
+        for (const c of cards) {
+          if (c.state !== 'new' || !c.subjectId) continue;
+          c.track = c.subjectId;
+          try { await flatOf(c.subjectId); } catch (e) { trees[c.subjectId] = trees[c.subjectId] || []; }
+        }
         if (week > 0) {
           for (const c of cards) {
             if (c.state !== 'new' || !c.subjectId) continue;
-            const flat = await flatOf(c.subjectId);
+            const flat = trees[c.subjectId] || [];
             if (!flat.length) continue;
             const same = cards.filter(x => x.classId === c.classId && x.subject === c.subject);
             const k = same.length, j = same.indexOf(c);
@@ -775,9 +806,12 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
           }
         }
         cards.forEach(c => { delete c.subjectId; });
-        return JSON.stringify(cards);
+        return JSON.stringify({cards: cards, trees: trees});
         """)
-        let cards = (try? JSONDecoder().decode([PrepCard].self, from: Data(raw.utf8))) ?? []
+        struct Plan: Decodable { let cards: [PrepCard]; let trees: [String: [TreeLesson]] }
+        let plan = try? JSONDecoder().decode(Plan.self, from: Data(raw.utf8))
+        let cards = plan?.cards ?? []
+        for (k, v) in plan?.trees ?? [:] where !v.isEmpty { lessonTrees[k] = v }
         note("إعداد الدرس: الأسبوع \(info?.week ?? 0) — \(cards.count) حصة، \(cards.filter { $0.state == "new" }.count) بانتظار الإعداد")
         return cards
     }
@@ -920,6 +954,12 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
         try await applyChain(chain)
         return SmartPick(path: p.path ?? [], lesson: lesson, index: p.index ?? 0, total: p.total ?? 0)
+    }
+
+    /// يختار في صفحة الإعداد المفتوحة درسًا اختاره المعلم من قائمة دروس المسار. لا يحفظ شيئًا.
+    func choose(_ t: TreeLesson) async throws {
+        try await applyChain(t.chain)
+        if let p = plannedPick { plannedPick = p.choosing(t, in: lessons(for: p)) }
     }
 
     struct PrepStatus {

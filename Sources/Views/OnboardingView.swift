@@ -101,7 +101,7 @@ struct OnboardingView: View {
             Text("أهلًا بك في جدولي")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(Theme.onBg)
-            Text("ما اسمك؟")
+            Text("اكتب اسمك:")
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundColor(Theme.muted)
             HStack(spacing: 12) {
@@ -131,15 +131,15 @@ struct OnboardingView: View {
     private var rolePage: some View {
         VStack(spacing: 24) {
             Spacer(minLength: 20)
-            Text(trimmedName.isEmpty ? "أنت" : "\(trimmedName)، أنت")
+            Text("اختر وظيفتك:")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(Theme.onBg)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .padding(.horizontal, 20)
             HStack(spacing: 14) {
-                roleCard(.teacher)
                 roleCard(.student)
+                roleCard(.teacher)
             }
             .padding(.horizontal, 20)
             Spacer()

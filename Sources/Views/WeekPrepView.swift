@@ -14,6 +14,7 @@ struct WeekPrepView: View {
     @State private var total = 0
     @State private var confirm = false
     @State private var message: String?
+    @State private var choosingFor: Madrasati.PrepCard?
 
     /// الأسبوع الحالي، أو القادم إن كان اليوم الجمعة أو السبت.
     static func defaultSunday() -> Date {
@@ -98,6 +99,15 @@ struct WeekPrepView: View {
             }
         }
         .task(id: sunday) { await load() }
+        .sheet(item: $choosingFor) { c in
+            LessonPicker(lessons: m.lessons(for: c), current: c.chain) { l in
+                if let i = cards.firstIndex(where: { $0.id == c.id }) {
+                    cards[i] = c.choosing(l, in: m.lessons(for: c))
+                    selected.insert(c.id)
+                }
+            }
+            .environment(\.locale, Fmt.locale)
+        }
     }
 
     private var weekBar: some View {
@@ -130,37 +140,53 @@ struct WeekPrepView: View {
     }
 
     private func row(_ c: Madrasati.PrepCard) -> some View {
+        let open = c.state == "new" && results[c.id] == nil
         let isNew = c.state == "new" && c.chain != nil
         let on = selected.contains(c.id)
         let result = results[c.id]
-        return Button {
-            guard isNew, result == nil else { return }
-            if on { selected.remove(c.id) } else { selected.insert(c.id) }
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(Weekdays.names[min(max(c.day, 0), 6)]) · الحصة \(Fmt.n(c.slot)) · \(c.className)")
-                        .font(.subheadline.weight(.semibold))
+        let list = m.lessons(for: c)
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(Weekdays.names[min(max(c.day, 0), 6)]) · الحصة \(Fmt.n(c.slot)) · \(c.className)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(Theme.fg)
+                if c.state == "new" {
+                    // اختيار الدرس يدويًا بدل المقترح.
+                    Button { if open && !list.isEmpty { choosingFor = c } } label: {
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "list.bullet")
+                                .font(.system(size: 11, weight: .bold))
+                                .padding(.top, 2)
+                            Text(c.lesson.map { ((c.path ?? []) + [$0]).joined(separator: " · ") } ?? "اختيار الدرس")
+                                .font(.caption)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
                         .foregroundColor(Theme.fg)
-                    if let l = c.lesson, isNew {
-                        Text(((c.path ?? []) + [l]).joined(separator: " · "))
-                            .font(.caption)
-                            .foregroundColor(Theme.fg)
-                            .lineLimit(2)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.surface2))
                     }
-                    Text(status(c, result))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundColor(statusColor(c, result))
+                    .buttonStyle(.plain)
+                    .disabled(!open || list.isEmpty || running)
+                    .accessibilityLabel("اختيار الدرس")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: icon(c, result, on))
-                    .font(.system(size: 22))
+                Text(status(c, result))
+                    .font(.caption2.weight(.semibold))
                     .foregroundColor(statusColor(c, result))
             }
-            .padding(14)
-            .card()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: icon(c, result, on))
+                .font(.system(size: 22))
+                .foregroundColor(statusColor(c, result))
         }
-        .buttonStyle(.plain)
+        .padding(14)
+        .card()
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard isNew, result == nil, !running else { return }
+            if on { selected.remove(c.id) } else { selected.insert(c.id) }
+        }
     }
 
     private func status(_ c: Madrasati.PrepCard, _ r: String??) -> String {

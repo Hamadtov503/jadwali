@@ -701,6 +701,7 @@ struct LessonPrep: View {
     @State private var picking = false
     @State private var saving = false
     @State private var confirm: Madrasati.PrepStatus?
+    @State private var choosing = false
 
     private var weekInfo: (week: Int, total: Int)? {
         Madrasati.studyWeek(of: Madrasati.lessonDate(lesson) ?? Date())
@@ -751,6 +752,18 @@ struct LessonPrep: View {
                         .opacity(m.plannedPick?.chain == nil ? 0.5 : 1)
                         .accessibilityLabel("الاختيار الذكي")
 
+                        Button { choosing = true } label: {
+                            Image(systemName: "list.bullet")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 56, height: 56)
+                                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.deepBrown))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(picking || saving || m.lessons(for: m.plannedPick).isEmpty)
+                        .opacity(m.lessons(for: m.plannedPick).isEmpty ? 0.5 : 1)
+                        .accessibilityLabel("اختيار الدرس")
+
                         Button { Task { await askSave() } } label: {
                             Group {
                                 if saving { ProgressView().tint(.white) } else { Image(systemName: "checkmark") }
@@ -781,6 +794,20 @@ struct LessonPrep: View {
             }
         }
         .task { await open() }
+        .sheet(isPresented: $choosing) {
+            LessonPicker(lessons: m.lessons(for: m.plannedPick), current: m.plannedPick?.chain) { l in
+                Task { await choose(l) }
+            }
+            .environment(\.locale, Fmt.locale)
+        }
+    }
+
+    private func choose(_ l: Madrasati.TreeLesson) async {
+        picking = true
+        defer { picking = false }
+        do { try await m.choose(l) } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
     }
 
     private func open() async {

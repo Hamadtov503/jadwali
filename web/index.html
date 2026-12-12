@@ -573,7 +573,7 @@ function openProfile() {
       <div style="display:flex;justify-content:center;margin:12px 0"><div class="avatar" style="width:104px;height:104px;font-size:44px">${name.trim() ? esc(name.trim()[0]) : ""}</div></div>
       <div class="sec"><div class="list"><div class="item"><span class="ico" style="background:var(--green)">${ICON.person}</span><input id="pname" value="${esc(name)}" placeholder="الاسم"></div></div></div>
       <div class="sec"><div class="chips" style="grid-template-columns:1fr 1fr">
-        <button class="chip ${role === "teacher" ? "on" : ""}" data-r="teacher">معلم</button><button class="chip ${role === "student" ? "on" : ""}" data-r="student">طالب</button></div></div>
+        <button class="chip ${role === "student" ? "on" : ""}" data-r="student">${ICON.grad.replace("<svg", '<svg width="16" height="16"')}طالب</button><button class="chip ${role === "teacher" ? "on" : ""}" data-r="teacher">${ICON.teacher.replace("<svg", '<svg width="16" height="16"')}معلم</button></div></div>
     </div></div>`;
     $layer.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { role = b.dataset.r; draw(); });
     document.getElementById("psave").onclick = () => { S.userName = AR(document.getElementById("pname").value.trim()); S.role = role; save(); closeLayer(); render(); };
@@ -592,13 +592,13 @@ function onboarding() {
         ${page ? `<button class="circle" id="oback" aria-label="رجوع">${ICON.right.replace("<svg", '<svg width="17" height="17"')}</button>` : `<span style="width:42px"></span>`}
         <div class="pg"><i class="${page === 0 ? "on" : ""}"></i><i class="${page === 1 ? "on" : ""}"></i></div><span style="width:42px"></span></div>
       ${page === 0 ? `<div class="page ${back ? "back" : ""}">
-          <div class="logo"><img src="logo.png" alt=""></div><h1>أهلًا بك في جدولي</h1><div class="q">ما اسمك؟</div>
+          <div class="logo"><img src="logo.png" alt=""></div><h1>أهلًا بك في جدولي</h1><div class="q">اكتب اسمك:</div>
           <label class="field">${ICON.person}<input id="oname" value="${esc(name)}" placeholder="الاسم" enterkeyhint="next" autocomplete="name"></label>
         </div>` : `<div class="page">
-          <h1>${name.trim() ? `${esc(name.trim())}، أنت` : "أنت"}</h1>
+          <h1>اختر وظيفتك:</h1>
           <div class="roles">
-            <button class="role ${role === "teacher" ? "on" : ""}" data-role="teacher"><span class="ck">${ICON.check}</span>${ICON.teacher}معلم</button>
             <button class="role ${role === "student" ? "on" : ""}" data-role="student"><span class="ck">${ICON.check}</span>${ICON.grad}طالب</button>
+            <button class="role ${role === "teacher" ? "on" : ""}" data-role="teacher"><span class="ck">${ICON.check}</span>${ICON.teacher}معلم</button>
           </div></div>`}
       <button class="wide" id="onext" ${ok ? "" : "disabled"}>${page === 0 ? `التالي ${ICON.left.replace("<svg", '<svg width="16" height="16"')}` : `ابدأ ${ICON.check.replace("<svg", '<svg width="18" height="18"')}`}</button>`;
     const inp = el.querySelector("#oname");
