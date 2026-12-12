@@ -79,14 +79,11 @@ struct AvatarView: View {
                 Image(uiImage: img)
                     .resizable()
                     .scaledToFill()
-            } else if let first = name.trimmingCharacters(in: .whitespaces).first {
-                Text(String(first))
-                    .font(.system(size: size * 0.43, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
             } else {
-                Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.42))
-                    .foregroundColor(.white)
+                // قبل أن يختار المستخدم صورته: أيقونة التطبيق.
+                Image("AppIconImage")
+                    .resizable()
+                    .scaledToFill()
             }
         }
         .frame(width: size, height: size)
