@@ -51,6 +51,8 @@ enum MadrasatiError: LocalizedError {
 final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     static let shared = Madrasati()
     static let base = URL(string: "https://schools.madrasati.sa")!
+    /// لوحة الحساب: تتحول إلى صفحة الدخول إن انتهت الجلسة، بخلاف الصفحة الرئيسية (/).
+    static let dashboard = URL(string: "https://schools.madrasati.sa/Dashboards/Schools")!
 
     @Published private(set) var lessons: [MLesson] = []
     @Published private(set) var lessonsDate: Date?
@@ -353,11 +355,12 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     private func openTimetable() async throws {
         // رقم المدرسة المشفر: من رابط صفحة الجدول.
         if schoolIdEnc == nil {
-            try await load(Self.base)
+            // الصفحة الرئيسية (/) قد تكون الواجهة العامة لمدرستي (بزر الدخول) حتى مع جلسة قائمة،
+            // فنبدأ من لوحة الحساب ثم صفحة المعلم.
+            try await load(Self.dashboard)
             var href = try await timetableLink()
             // الحساب قد يفتح بدور وليّ الأمر فلا يظهر رابط الجدول: ننتقل لدور المعلم ثم نبحث مرة أخرى.
-            if href.isEmpty, !(try await isTeacherRole()) {
-                try await load(Self.base.appendingPathComponent("Dashboards/Schools"))
+            if href.isEmpty {
                 let sw = try await js("""
                 for (let k = 0; k < 25; k++) {
                   const a = document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent"]');
@@ -370,6 +373,14 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                     try await load(u)
                     href = try await timetableLink()
                 }
+            }
+            if href.isEmpty {
+                // للتشخيص في «ردود مدرستي»: أين وصلنا وما الروابط التي في الصفحة.
+                let links = (try? await js("""
+                return JSON.stringify(Array.from(document.querySelectorAll('a[href]'))
+                  .map(a => a.getAttribute('href')).filter(h => h && h.startsWith('/')).slice(0, 40));
+                """)) ?? ""
+                note("لم أجد رابط الجدول في \(webView.url?.path ?? "؟"): \(links)")
             }
             note("رابط الجدول: \(href)")
             if let last = href.split(separator: "/").last, href.contains("/TimeTable/Index/") {

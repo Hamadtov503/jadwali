@@ -326,8 +326,11 @@ struct MadrasatiLoginView: View {
         MadrasatiWebView()
             .onAppear {
                 let m = Madrasati.shared
-                if m.webView.url == nil || !m.isOnSchoolSite {
-                    m.webView.load(URLRequest(url: Madrasati.base))
+                // لوحة الحساب لا الصفحة الرئيسية (/): الرئيسية قد تُظهر زر الدخول مع أن الجلسة قائمة،
+                // واللوحة تتحول لصفحة الدخول فقط إن انتهت الجلسة فعلًا.
+                let path = m.webView.url?.path ?? ""
+                if m.webView.url == nil || !m.isOnSchoolSite || path.isEmpty || path == "/" {
+                    m.webView.load(URLRequest(url: Madrasati.dashboard))
                 }
             }
     }
