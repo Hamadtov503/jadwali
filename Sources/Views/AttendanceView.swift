@@ -282,6 +282,15 @@ struct MadrasatiDiagnostics: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                Button { Task { await m.inspectCurrentPage() } } label: {
+                    Label("فحص الصفحة المفتوحة", systemImage: "doc.text.magnifyingglass")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.deepBrown))
+                }
+                .buttonStyle(.plain)
                 if m.diagnostics.isEmpty {
                     Text("لا توجد ردود بعد").foregroundColor(Theme.muted)
                 }

@@ -634,6 +634,34 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
     }
 
+    // MARK: - Page inspector (قراءة فقط)
+
+    /// يسجّل في «ردود مدرستي» بنية الصفحة المفتوحة الآن: النماذج، والقوائم المنسدلة، والحقول، والأزرار،
+    /// والروابط، والعناوين التي تستدعيها سكربتات الصفحة. لا يضغط شيئًا ولا يرسل شيئًا.
+    func inspectCurrentPage() async {
+        do {
+            let raw = try await js("""
+            const pick = (arr, n) => arr.slice(0, n);
+            const text = el => (el.innerText || el.value || '').trim().replace(/\\s+/g, ' ').slice(0, 60);
+            const forms = pick(Array.from(document.forms).map(f => ({id: f.id, action: f.getAttribute('action'), method: f.method})), 20);
+            const selects = pick(Array.from(document.querySelectorAll('select')).map(s => ({
+              name: s.name, id: s.id, count: s.options.length,
+              first: pick(Array.from(s.options).map(o => o.value + '=' + o.text.trim()), 6)
+            })), 30);
+            const inputs = pick(Array.from(document.querySelectorAll('input:not([type=hidden])')).map(i => (i.type + ':' + (i.name || i.id))), 60);
+            const hidden = pick(Array.from(document.querySelectorAll('input[type=hidden]')).map(i => i.name || i.id), 60);
+            const buttons = pick(Array.from(document.querySelectorAll('button, input[type=submit], a.btn')).map(b => (b.name || b.id || '') + ':' + text(b)), 50);
+            const links = pick(Array.from(document.querySelectorAll('a[href]')).map(a => a.getAttribute('href')).filter(h => h && h.startsWith('/') ), 80);
+            const scriptText = Array.from(document.scripts).map(s => s.textContent || '').join('\\n');
+            const urls = Array.from(new Set((scriptText.match(/['"](\\/[A-Za-z][A-Za-z0-9_\\/-]{3,})['"]/g) || []).map(u => u.slice(1, -1)))).slice(0, 80);
+            return JSON.stringify({url: location.pathname, title: document.title, forms, selects, inputs, hidden, buttons, links, scriptUrls: urls});
+            """)
+            note("فحص الصفحة: \(raw)")
+        } catch {
+            note("فحص الصفحة: خطأ \(error.localizedDescription)")
+        }
+    }
+
     // MARK: - Page dialogs → نوافذ التطبيق
 
     nonisolated func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
