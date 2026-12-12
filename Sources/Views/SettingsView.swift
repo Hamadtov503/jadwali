@@ -161,6 +161,11 @@ struct SettingsView: View {
                     Toggle(isOn: notifyBinding(\.notifyEnd)) {
                         label("تنبيه قبل انتهاء الحصة بـ٥ دقائق", "hourglass.bottomhalf.filled", SubjectColor.purple.main)
                     }
+                    if UserRole.current == .teacher {
+                        Toggle(isOn: notifyBinding(\.notifyAttendance)) {
+                            label("تذكير بأخذ الغياب بعد بدء الحصة بدقيقة", "person.crop.circle.badge.checkmark", Theme.green)
+                        }
+                    }
                     Toggle(isOn: pausedBinding) {
                         label("إيقاف الإشعارات مؤقتًا", "bell.slash.fill", .red)
                     }

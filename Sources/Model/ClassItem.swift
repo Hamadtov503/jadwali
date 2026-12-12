@@ -93,6 +93,8 @@ struct SchoolSettings: Codable, Equatable {
     var dayPeriods: [String: Int] = [:]
     var notifyStart = false
     var notifyEnd = false
+    /// تذكير المعلم بأخذ الغياب بعد بدء الحصة بدقيقة.
+    var notifyAttendance = false
     /// الإشعارات موقوفة حتى نهاية هذا اليوم (للغياب).
     var pausedUntil: Date? = nil
     /// التوقيت المختار. القيم أعلاه (بداية الدوام ومدة الحصة وما بين الحصص والفسحة) هي توقيته،
@@ -111,7 +113,7 @@ struct SchoolSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case dayStart, periodsPerDay, periodLength, passing, hasBreak, breakAfter, breakLength
-        case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd, pausedUntil
+        case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd, notifyAttendance, pausedUntil
         case season, summer, winter
     }
 
@@ -132,6 +134,7 @@ struct SchoolSettings: Codable, Equatable {
         dayPeriods = try c.decodeIfPresent([String: Int].self, forKey: .dayPeriods) ?? [:]
         notifyStart = try c.decodeIfPresent(Bool.self, forKey: .notifyStart) ?? false
         notifyEnd = try c.decodeIfPresent(Bool.self, forKey: .notifyEnd) ?? false
+        notifyAttendance = try c.decodeIfPresent(Bool.self, forKey: .notifyAttendance) ?? false
         pausedUntil = try c.decodeIfPresent(Date.self, forKey: .pausedUntil)
         season = try c.decodeIfPresent(Season.self, forKey: .season) ?? .summer
         summer = try c.decodeIfPresent(Timing.self, forKey: .summer)

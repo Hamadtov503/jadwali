@@ -51,6 +51,7 @@ https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
   - الإثراء: زر «إضافة إثراء» (`loadActivities`) يرسل POST إلى `/Teacher/LectureTools/AddActivity` (المسار والوحدة والدرس و`TimeTableId`) ويعرض «بنك الإثراءات» في `#secondPage`، وقائمته من `$.post('/Teacher/LectureTools/GetActivitiesList', {selectedUnitId, treeId, lessonsId, childOfSubject, schoolId, activityname, TimeTableId})` (رد `{success, html, totalPages}`). كل إثراء فيه زر «اختر الإثراء» `.selectActivity` بـ `addActivityToLesson('{ActivityId_Enc}')`، ويضيفه إلى `listOfActivities` في الصفحة (حقول `LectureClassLearningResources[i].ActivityType/ActivityPath/Name/ActivityId_Enc` تُرسل مع النموذج) ثم يرسل `AddActivityToLecture` في الخلفية. الإثراءات مرتبطة بالدرس المختار.
   - مسارات المواد «مقررات العام الدراسي» تضم دروس الفصلين معًا (مثلًا ٥١ درسًا في ٩ وحدات)، فالتوزيع على أسابيع العام كله لا الفصل.
 - تحضير الدرس في التطبيق (`Madrasati.planWeek/openPrep/smartSelect/addEnrichment/savePrep/prepareCard`):
+  - السرعة: `planWeek` لا يعيد تحميل صفحة الجدول الأسبوعي إن كانت مفتوحة، ويقرأ فروع شجرة الدروس معًا (`Promise.all`)، ويحفظ الأشجار (`lessonTrees` مع `treesDate` في `madrasati.json`) ويستعملها أسبوعًا دون قراءتها ثانية.
   - `planWeek(of:)` (قراءة فقط) يقرأ بطاقات الأسبوع من GetTeacherSchedule ويقترح لكل حصة `new` درسًا من شجرة مسارها: الفصل الذي له k حصص في الأسبوع تأخذ حصته رقم j الدرس `floor(((أسبوع-1)×k + j) × عدد الدروس / (أسابيع العام × k))`. رقم الأسبوع وعدد أسابيع العام من `Madrasati.studyWeek` (أسابيع `SchoolCalendar` للفصلين متتالية دون أسابيع الإجازة الكاملة؛ يطابق ترقيم تطبيقات التحضير الأخرى: الأسبوع ١٦ = ٤–٨ رجب ١٤٤٨).
   - `openForm` يرسل `data` بنموذج POST من داخل الصفحة (`navigate`) ثم ينتظر `#LessonForm #SelectedUnitId`. `applyChain` يختار المسار ثم كل مستوى بـ `DrawTrees` وينتظر ظهور القائمة التالية. `addEnrichment` يضغط «إضافة إثراء» ثم أول «اختر الإثراء». `savePrep` يضغط «حفظ و إنهاء» وينتظر انتقال الصفحة (ثم انتهاء تحميلها)، ورسالة showMessage غير ١ = رفض.
   - تبويب «الدرس» في نافذة الحصة (`LessonPrep`): `openPrep` يخطط أسبوع الحصة ويطابقها باليوم ورقم الحصة والفصل: `new` ← صفحة الإعداد، مُعدّة ← ManageLecture، غيرها ← رسالة. «الاختيار الذكي» يطبّق الدرس المقترح (`plannedPick`). بجانبه زر «اختيار الدرس» (`LessonPicker`): دروس المسار كلها من `lessonTrees` (تُحفظ من `planWeek`، مفتاحها `track` = رقم المادة) مجمّعة بالوحدات، ويطبّق المختار بـ `choose`. زر ✓ يسأل أولًا (مع «يُضاف إثراء تلقائيًا» إن لم يوجد تكليف وليس النوع مراجعة)، ثم إثراء ← «حفظ و إنهاء».
@@ -64,6 +65,9 @@ https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
 - الرابط الثابت: https://hamadtov503.github.io/jadwali/ — الملفات في `web/` (صفحة واحدة `index.html` + `manifest.webmanifest` + `sw.js` للعمل بلا إنترنت + الأيقونات). تُنشر عبر GitHub Pages بـ `.github/workflows/web.yml` عند أي تغيير في `web/`، وتغييرات `web/` وحدها لا تبني IPA.
 - تحاكي التطبيق: شاشة البداية، صفحات الترحيب (الاسم، معلم/طالب)، اليوم والأسبوع، تعبئة الحصة، الإعدادات، الملف الشخصي، بنفس الألوان والتقويم الدراسي. البيانات في `localStorage` بالمفتاح `jadwali.v1`. لا شيء من مدرستي ولا WE CAN في الويب.
 - عند تغيير شكل أو منطق في التطبيق يخص الجدول، حدّث نسخة الويب أيضًا إن أمكن.
+
+## الإشعارات
+- تنبيه قبل بدء الحصة وقبل انتهائها بـ٥ دقائق، وللمعلم فقط «حان وقت أخذ الغياب للطلاب» بعد بدء الحصة بدقيقة (`notifyAttendance`). كلها في `Notifier.reschedule`.
 
 ## التوقيت (صيفي / شتوي)
 - قسم «التوقيت» في الإعدادات (بدل «اليوم الدراسي»): شريحتا «الصيفي» و«الشتوي»، وتحتهما بداية الدوام وعدد الحصص ومدة الحصة وما بين الحصص والفسحة، ثم قسم «توقيت الحصص» تحته مباشرة.

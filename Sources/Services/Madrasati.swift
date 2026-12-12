@@ -86,6 +86,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var lessons: [MLesson]
         var lessonsDate: Date?
         var schoolIdEnc: String?
+        var lessonTrees: [String: [TreeLesson]]? = nil
+        var treesDate: Date? = nil
     }
 
     override init() {
@@ -103,11 +105,14 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             lessons = s.lessons
             lessonsDate = s.lessonsDate
             schoolIdEnc = s.schoolIdEnc
+            lessonTrees = s.lessonTrees ?? [:]
+            treesDate = s.treesDate
         }
     }
 
     private func save() {
-        let s = Saved(lessons: lessons, lessonsDate: lessonsDate, schoolIdEnc: schoolIdEnc)
+        let s = Saved(lessons: lessons, lessonsDate: lessonsDate, schoolIdEnc: schoolIdEnc,
+                      lessonTrees: lessonTrees, treesDate: treesDate)
         guard let data = try? JSONEncoder().encode(s) else { return }
         try? data.write(to: fileURL, options: .atomic)
         var url = fileURL
@@ -818,6 +823,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     /// دروس كل مسار (بترتيب الشجرة) من آخر قراءة للأسبوع، لاختيار الدرس يدويًا.
     @Published private(set) var lessonTrees: [String: [TreeLesson]] = [:]
+    /// تاريخ قراءة الأشجار: تُستعمل المحفوظة أسبوعًا ثم تُقرأ من جديد.
+    private var treesDate: Date?
 
     /// دروس مسار الحصة.
     func lessons(for c: PrepCard?) -> [TreeLesson] {
@@ -837,12 +844,18 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         guard let sid = schoolIdEnc ?? lessons.first?.schoolIdDec, let url = prepURL(schoolId: sid) else {
             throw MadrasatiError.noSchool
         }
-        try await load(url)
-        if !(try await isTeacherRole()) {
-            try await switchToTeacher(schoolId: sid)
+        // الصفحة مفتوحة من قبل (التنقل بين الأسابيع): لا نعيد تحميلها، فالطلب نفسه يحدد الأسبوع.
+        if webView.url?.absoluteString != url.absoluteString || !(try await isTeacherRole()) {
             try await load(url)
+            if !(try await isTeacherRole()) {
+                try await switchToTeacher(schoolId: sid)
+                try await load(url)
+            }
         }
         let info = Self.studyWeek(of: date)
+        // أشجار الدروس المعروفة (أقل من أسبوع) لا تُقرأ ثانية.
+        let fresh = treesDate.map { Date().timeIntervalSince($0) < 7 * 86400 } ?? false
+        let knownJSON = fresh ? (String(data: (try? JSONEncoder().encode(lessonTrees)) ?? Data(), encoding: .utf8) ?? "{}") : "{}"
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = Calendar(identifier: .gregorian)
@@ -867,28 +880,25 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }).sort((x, y) => x.day - y.day || x.slot - y.slot);
         const get = id => new Promise((res, rej) => jQuery.ajax({url: treeUrl, type: 'GET', dataType: 'json', cache: false, data: {id: id}})
           .done(r => res((r && r.obj) || [])).fail(x => rej(new Error('DrawTreeToClassLesson ' + x.status))));
+        const known = \(knownJSON);
         const trees = {};
-        async function flatOf(track) {
-          if (trees[track]) return trees[track];
-          const flat = [];
-          async function walk(id, ids, titles, depth) {
-            if (depth > 5) return;
-            const items = (await get(id)).filter(x => x.CodeType !== 'ClassRoomG');
-            if (!items.length) return;
-            if (items[0].CodeType === 'LESSON') {
-              items.forEach(x => flat.push({chain: [String(track)].concat(ids, [String(x.Id)]), path: titles, lesson: (x.Title || '').trim()}));
-              return;
-            }
-            for (const x of items) await walk(x.Id, ids.concat([String(x.Id)]), titles.concat([(x.Title || '').trim()]), depth + 1);
-          }
-          await walk(track, [], [], 0);
-          return trees[track] = flat;
+        // فروع الشجرة تُقرأ معًا (لا واحدًا بعد الآخر) ثم تُجمع بترتيبها.
+        async function walk(track, id, ids, titles, depth) {
+          if (depth > 5) return [];
+          const items = (await get(id)).filter(x => x.CodeType !== 'ClassRoomG');
+          if (!items.length) return [];
+          if (items[0].CodeType === 'LESSON')
+            return items.map(x => ({chain: [String(track)].concat(ids, [String(x.Id)]), path: titles, lesson: (x.Title || '').trim()}));
+          const parts = await Promise.all(items.map(x =>
+            walk(track, x.Id, ids.concat([String(x.Id)]), titles.concat([(x.Title || '').trim()]), depth + 1)));
+          return [].concat(...parts);
         }
-        for (const c of cards) {
-          if (c.state !== 'new' || !c.subjectId) continue;
-          c.track = c.subjectId;
-          try { await flatOf(c.subjectId); } catch (e) { trees[c.subjectId] = trees[c.subjectId] || []; }
-        }
+        const tracks = [...new Set(cards.filter(c => c.state === 'new' && c.subjectId).map(c => c.subjectId))];
+        cards.forEach(c => { if (c.state === 'new' && c.subjectId) c.track = c.subjectId; });
+        await Promise.all(tracks.map(async t => {
+          if (known[t] && known[t].length) { trees[t] = known[t]; return; }
+          try { trees[t] = await walk(t, t, [], [], 0); } catch (e) { trees[t] = []; }
+        }));
         if (week > 0) {
           for (const c of cards) {
             if (c.state !== 'new' || !c.subjectId) continue;
@@ -907,6 +917,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let plan = try? JSONDecoder().decode(Plan.self, from: Data(raw.utf8))
         let cards = plan?.cards ?? []
         for (k, v) in plan?.trees ?? [:] where !v.isEmpty { lessonTrees[k] = v }
+        if !fresh, !(plan?.trees ?? [:]).isEmpty { treesDate = Date() }
+        save()
         note("إعداد الدرس: الأسبوع \(info?.week ?? 0) — \(cards.count) حصة، \(cards.filter { $0.state == "new" }.count) بانتظار الإعداد")
         return cards
     }

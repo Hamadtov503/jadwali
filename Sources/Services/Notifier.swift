@@ -1,7 +1,8 @@
 import Foundation
 import UserNotifications
 
-/// يجدول إشعارات قبل بداية الحصة ونهايتها بـ٥ دقائق، لأيام الدراسة الفعلية فقط.
+/// يجدول إشعارات قبل بداية الحصة ونهايتها بـ٥ دقائق، وتذكير المعلم بأخذ الغياب بعد بدئها بدقيقة،
+/// لأيام الدراسة الفعلية فقط.
 final class Notifier {
     static let shared = Notifier()
     private let center = UNUserNotificationCenter.current()
@@ -24,7 +25,8 @@ final class Notifier {
 
     func reschedule(items: [ClassItem], settings: SchoolSettings, isExample: Bool) {
         center.removeAllPendingNotificationRequests()
-        guard !isExample, settings.notifyStart || settings.notifyEnd else { return }
+        let attendance = settings.notifyAttendance && UserRole.current == .teacher
+        guard !isExample, settings.notifyStart || settings.notifyEnd || attendance else { return }
 
         var events: [Event] = []
         let byDay = Dictionary(grouping: items, by: \.weekday)
@@ -42,6 +44,11 @@ final class Notifier {
                                             title: "تبدأ حصتك بعد \(Fmt.n(lead)) دقائق",
                                             body: describe(item)))
                     }
+                }
+                if attendance {
+                    events.append(Event(weekday: day, minute: item.start + 1,
+                                        title: "حان وقت أخذ الغياب للطلاب",
+                                        body: describe(item)))
                 }
                 if settings.notifyEnd {
                     if backToBack, let n = next, settings.notifyStart {
