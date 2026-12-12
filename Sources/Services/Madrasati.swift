@@ -717,6 +717,10 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             throw MadrasatiError.noSchool
         }
         try await load(url)
+        if !(try await isTeacherRole()) {
+            try await switchToTeacher(schoolId: sid)
+            try await load(url)
+        }
         let info = Self.studyWeek(of: date)
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -776,6 +780,32 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let cards = (try? JSONDecoder().decode([PrepCard].self, from: Data(raw.utf8))) ?? []
         note("إعداد الدرس: الأسبوع \(info?.week ?? 0) — \(cards.count) حصة، \(cards.filter { $0.state == "new" }.count) بانتظار الإعداد")
         return cards
+    }
+
+    /// الحساب بدور المعلم؟ شعار الصفحة يشير إلى ChangeUserTypeToParentFromTeacher بدور المعلم، وإلى
+    /// /Dashboards/Schools بدور وليّ الأمر. بدور وليّ الأمر يعيد GetTeacherSchedule «لايوجد جدول دراسي في هذه الفترة».
+    private func isTeacherRole() async throws -> Bool {
+        try await js("return document.querySelector('a[href*=\"ChangeUserTypeToParentFromTeacher\"]') ? 'yes' : 'no';") == "yes"
+    }
+
+    /// ينتقل إلى دور المعلم كما يفعل المعلم: رابط «الصفحة الرئيسية» للمدرسة في /Dashboards/Schools
+    /// (ChangeUserTypeToTeacherFromParent/{SchoolId}). تغيير دور فقط، لا يحفظ شيئًا.
+    private func switchToTeacher(schoolId: String) async throws {
+        try await load(Self.base.appendingPathComponent("Dashboards/Schools"))
+        let href = try await js("""
+        for (let k = 0; k < 50; k++) {
+          const a = document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent/\(schoolId)"]')
+            || document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent"]');
+          if (a) return a.getAttribute('href');
+          await new Promise(r => setTimeout(r, 200));
+        }
+        return '';
+        """)
+        note("إعداد الدرس: الحساب بدور وليّ الأمر؛ الانتقال لدور المعلم \(href.isEmpty ? "تعذّر" : "")")
+        guard !href.isEmpty, let u = URL(string: href, relativeTo: Self.base) else {
+            throw MadrasatiError.failed("الحساب في مدرستي بدور وليّ الأمر؛ افتح «الصفحة الرئيسية» للمدرسة بدور المعلم ثم أعد المحاولة")
+        }
+        try await load(u)
     }
 
     enum PrepState: Equatable {
