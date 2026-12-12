@@ -142,6 +142,9 @@ struct LessonAttendanceSheet: View {
     @State private var problem: String?
     @State private var needsLogin = false
     @State private var showLogin = false
+    @State private var mode: Mode = .attendance
+
+    enum Mode { case attendance, prep }
 
     var body: some View {
         ZStack {
@@ -154,10 +157,27 @@ struct LessonAttendanceSheet: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
                     .padding(.bottom, 10)
+                if !showLogin {
+                    modeTabs
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
+                }
                 if showLogin {
                     MadrasatiLoginView()
-                } else if let l = lesson {
+                } else if let l = lesson, mode == .prep {
+                    LessonPrep(lesson: l)
+                } else if let l = lesson, Weekdays.minutes(of: Date()) >= item.start {
                     LectureAttendance(lesson: l, onSaved: { dismiss() })
+                } else if lesson != nil {
+                    VStack {
+                        Spacer()
+                        Text("التحضير في مدرستي يبدأ مع بداية الحصة")
+                            .font(.system(.headline, design: .rounded))
+                            .foregroundColor(Theme.muted)
+                            .multilineTextAlignment(.center)
+                        Spacer()
+                    }
+                    .padding(24)
                 } else if let p = problem {
                     VStack(spacing: 16) {
                         Spacer()
@@ -200,13 +220,32 @@ struct LessonAttendanceSheet: View {
         return name
     }
 
+    /// تحضير الطلاب أو تحضير الدرس.
+    private var modeTabs: some View {
+        HStack(spacing: 4) {
+            tab(.attendance, icon: "person.2.fill", label: "الحضور")
+            tab(.prep, icon: "text.book.closed.fill", label: "الدرس")
+        }
+        .padding(4)
+        .background(Capsule().fill(Theme.surface2))
+    }
+
+    private func tab(_ m: Mode, icon: String, label: String) -> some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { mode = m } } label: {
+            Label(label, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(mode == m ? .white : Theme.muted)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(mode == m ? Theme.deepBrown : Color.clear))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(mode == m ? .isSelected : [])
+    }
+
     private func find() async {
         problem = nil
         needsLogin = false
-        if Weekdays.minutes(of: Date()) < item.start {
-            problem = "التحضير في مدرستي يبدأ مع بداية الحصة"
-            return
-        }
         if let l = m.todaysLesson(for: item) { lesson = l; return }
         await m.syncToday()
         if let l = m.todaysLesson(for: item) { lesson = l; return }
@@ -632,5 +671,88 @@ struct ImportWeekPopup: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+/// تحضير الدرس: صفحة إدارة الحصة في مدرستي ظاهرة، وزر «الاختيار الذكي» يختار درس الأسبوع فيها.
+/// لا يحفظ التطبيق شيئًا؛ المعلم يراجع ويضغط «حفظ» في الصفحة نفسها.
+struct LessonPrep: View {
+    let lesson: MLesson
+    @ObservedObject private var m = Madrasati.shared
+    @State private var loading = true
+    @State private var error: String?
+    @State private var message: String?
+    @State private var picking = false
+
+    private var weekInfo: (week: Int, total: Int)? {
+        let today = Date()
+        guard let s = SchoolCalendar.currentOrNextSemester(today), let w = SchoolCalendar.week(on: today) else { return nil }
+        return (w.number, SchoolCalendar.totalWeeks(in: s))
+    }
+
+    var body: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                MadrasatiWebView()
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                    .padding(.horizontal, 8)
+                Color.clear.frame(height: 90)
+            }
+            if loading {
+                ProgressView()
+            }
+            VStack {
+                Spacer()
+                HStack(spacing: 12) {
+                    Button { Task { await pick() } } label: {
+                        HStack(spacing: 8) {
+                            if picking { ProgressView().tint(.white) } else { Image(systemName: "wand.and.stars") }
+                            Text(weekInfo.map { "الاختيار الذكي · الأسبوع \(Fmt.n($0.week))" } ?? "الاختيار الذكي")
+                        }
+                        .font(.system(.headline, design: .rounded))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.deepBrown))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(loading || picking || weekInfo == nil)
+                    .opacity(loading || weekInfo == nil ? 0.5 : 1)
+                    .accessibilityLabel("الاختيار الذكي")
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+            if let msg = message ?? error {
+                MessagePopup(text: msg) { message = nil; error = nil }
+                    .zIndex(3)
+            }
+        }
+        .task { await open() }
+    }
+
+    private func open() async {
+        loading = true
+        do { try await m.openPrep(lesson) } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        loading = false
+    }
+
+    private func pick() async {
+        guard let w = weekInfo else { message = "اليوم خارج أسابيع الدراسة"; return }
+        picking = true
+        defer { picking = false }
+        do {
+            let r = try await m.smartSelect(week: w.week, totalWeeks: w.total)
+            if r.ok {
+                let unit = r.unit.isEmpty ? "" : "\(r.unit)\n"
+                message = "\(unit)\(r.lesson)\nالدرس \(Fmt.n(r.index + 1)) من \(Fmt.n(r.total))"
+            } else {
+                message = r.reason.isEmpty ? "لم أستطع الاختيار في هذه الصفحة" : r.reason
+            }
+        } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
     }
 }

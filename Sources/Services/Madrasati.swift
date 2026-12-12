@@ -634,6 +634,107 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
     }
 
+    // MARK: - Lesson preparation (تحضير الدرس)
+
+    /// صفحة إدارة الحصة في مدرستي (فيها اختيار الوحدة والدرس):
+    /// /SchoolSchedule/Schedule/ManageLecture?SchoolId=&lectureId=&dateTicks=&subjectId=&classroomId=
+    func prepURL(_ l: MLesson) -> URL? {
+        var c = URLComponents(url: Self.base.appendingPathComponent("SchoolSchedule/Schedule/ManageLecture"),
+                              resolvingAgainstBaseURL: false)
+        c?.queryItems = [
+            URLQueryItem(name: "SchoolId", value: l.schoolIdDec),
+            URLQueryItem(name: "lectureId", value: String(l.slot)),
+            URLQueryItem(name: "dateTicks", value: l.dateTicks),
+            URLQueryItem(name: "subjectId", value: l.subjectId),
+            URLQueryItem(name: "classroomId", value: l.classRoomId),
+        ]
+        return c?.url
+    }
+
+    func openPrep(_ l: MLesson) async throws {
+        guard let url = prepURL(l) else { throw MadrasatiError.failed("رابط الحصة غير صالح.") }
+        try await load(url)
+        await inspectCurrentPage()
+    }
+
+    struct SmartPick {
+        let ok: Bool
+        let unit: String
+        let lesson: String
+        let index: Int
+        let total: Int
+        let reason: String
+    }
+
+    /// الاختيار الذكي: يقرأ قائمتي الوحدة والدرس من الصفحة المفتوحة (مع انتظار تحميل الدروس بعد
+    /// اختيار كل وحدة)، ويرتّب الدروس كلها، ثم يختار درس الأسبوع حسب توزيع متساوٍ على أسابيع الفصل.
+    /// لا يحفظ شيئًا؛ المعلم يراجع ويضغط «حفظ» في الصفحة.
+    func smartSelect(week: Int, totalWeeks: Int) async throws -> SmartPick {
+        let raw = try await js("""
+        const week = \(week), totalWeeks = \(max(totalWeeks, 1));
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const norm = s => (s || '').toLowerCase();
+        function labelOf(el) {
+          let t = '';
+          if (el.id) { const l = document.querySelector('label[for="' + el.id + '"]'); if (l) t = l.innerText; }
+          if (!t) { const p = el.closest('.form-group, .col, td, div'); const l = p && p.querySelector('label'); if (l) t = l.innerText; }
+          return t || '';
+        }
+        const sels = Array.from(document.querySelectorAll('select')).map(s => ({el: s, key: norm(s.name + ' ' + s.id + ' ' + labelOf(s))}));
+        const unit = sels.find(x => /unit|وحد/.test(x.key));
+        const lesson = sels.find(x => x !== unit && /lesson|درس|dars/.test(x.key));
+        if (!lesson) return JSON.stringify({ok: false, reason: 'لم أجد قائمة الدروس في الصفحة', selects: sels.map(x => x.key)});
+        const real = s => Array.from(s.options).filter(o => o.value && o.value !== '0' && o.value !== '-1' && !/اختر|select|--/i.test(o.text));
+        function setVal(s, v) {
+          s.value = v;
+          s.dispatchEvent(new Event('change', {bubbles: true}));
+          if (window.jQuery) { try { window.jQuery(s).val(v).trigger('change'); } catch (e) {} }
+        }
+        async function lessonsNow(before) {
+          for (let k = 0; k < 30; k++) {
+            await wait(200);
+            const o = real(lesson.el);
+            if (o.length && lesson.el.innerHTML !== before) return o;
+          }
+          return real(lesson.el);
+        }
+        const plan = [];
+        if (unit) {
+          for (const u of real(unit.el)) {
+            const before = lesson.el.innerHTML;
+            setVal(unit.el, u.value);
+            const o = await lessonsNow(before);
+            plan.push({u: u.value, ut: u.text.trim(), ls: o.map(x => ({v: x.value, t: x.text.trim()}))});
+          }
+        } else {
+          plan.push({u: null, ut: '', ls: real(lesson.el).map(x => ({v: x.value, t: x.text.trim()}))});
+        }
+        const flat = [];
+        plan.forEach(p => p.ls.forEach(l => flat.push({u: p.u, ut: p.ut, v: l.v, t: l.t})));
+        if (!flat.length) return JSON.stringify({ok: false, reason: 'قائمة الدروس فارغة', units: plan.length});
+        const idx = Math.min(flat.length - 1, Math.max(0, Math.floor((week - 1) * flat.length / totalWeeks)));
+        const pick = flat[idx];
+        if (unit && pick.u !== null) {
+          const before = lesson.el.innerHTML;
+          setVal(unit.el, pick.u);
+          await lessonsNow(before);
+        }
+        setVal(lesson.el, pick.v);
+        lesson.el.scrollIntoView({block: 'center'});
+        return JSON.stringify({ok: true, unit: pick.ut, lesson: pick.t, index: idx, total: flat.length});
+        """)
+        note("الاختيار الذكي: \(raw)")
+        guard let o = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else {
+            throw MadrasatiError.failed("تعذّرت قراءة نتيجة الاختيار.")
+        }
+        return SmartPick(ok: (o["ok"] as? Bool) ?? false,
+                         unit: (o["unit"] as? String) ?? "",
+                         lesson: (o["lesson"] as? String) ?? "",
+                         index: (o["index"] as? Int) ?? 0,
+                         total: (o["total"] as? Int) ?? 0,
+                         reason: (o["reason"] as? String) ?? "")
+    }
+
     // MARK: - Page inspector (قراءة فقط)
 
     /// يسجّل في «ردود مدرستي» بنية الصفحة المفتوحة الآن: النماذج، والقوائم المنسدلة، والحقول، والأزرار،
