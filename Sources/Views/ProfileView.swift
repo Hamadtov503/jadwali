@@ -148,7 +148,7 @@ struct ProfileView: View {
                 Section {
                     HStack(spacing: 14) {
                         ForEach([UserRole.student, .teacher], id: \.self) { r in
-                            RoleCard(role: r, selected: role == r) {
+                            RoleCard(role: r, selected: role == r, compact: true) {
                                 withAnimation(.easeInOut(duration: 0.18)) { role = r }
                             }
                         }

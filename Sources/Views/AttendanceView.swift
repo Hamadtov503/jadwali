@@ -62,7 +62,11 @@ struct AttendanceSheet: View {
 
     private func syncWeek() {
         Task {
-            guard let w = await m.fetchWeek(days: Store.shared.settings.schoolDays) else { return }
+            guard let w = await m.fetchWeek(days: Store.shared.settings.schoolDays) else {
+                // الجلسة منتهية: افتح صفحة الدخول مباشرة بدل رسالة فقط.
+                if m.loggedIn == false { screen = .login }
+                return
+            }
             if w.isEmpty {
                 message = "لم أجد حصصًا في جدول مدرستي"
             } else {

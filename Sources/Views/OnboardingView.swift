@@ -195,29 +195,31 @@ struct OnboardingView: View {
 struct RoleCard: View {
     let role: UserRole
     let selected: Bool
+    /// أصغر في «الملف الشخصي»، وبالحجم الكامل في صفحة الترحيب.
+    var compact = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 14) {
+            VStack(spacing: compact ? 8 : 14) {
                 Image(systemName: role.icon)
-                    .font(.system(size: 40, weight: .semibold))
+                    .font(.system(size: compact ? 24 : 40, weight: .semibold))
                     .foregroundColor(selected ? .white : Theme.deepBrown)
-                    .frame(height: 50)
+                    .frame(height: compact ? 30 : 50)
                 Text(role.title)
-                    .font(.system(.title3, design: .rounded).weight(.bold))
+                    .font(.system(compact ? .headline : .title3, design: .rounded).weight(.bold))
                     .foregroundColor(selected ? .white : Theme.fg)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 170)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .frame(height: compact ? 96 : 170)
+            .background(RoundedRectangle(cornerRadius: compact ? 16 : 22, style: .continuous)
                 .fill(selected ? Theme.deepBrown : Theme.surface))
             .overlay(alignment: .topLeading) {
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 22))
+                        .font(.system(size: compact ? 16 : 22))
                         .foregroundColor(.white)
-                        .padding(12)
+                        .padding(compact ? 8 : 12)
                 }
             }
             .shadow(color: Color.black.opacity(selected ? 0.14 : 0.05), radius: 10, x: 0, y: 4)

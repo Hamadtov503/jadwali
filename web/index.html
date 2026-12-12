@@ -190,6 +190,10 @@ svg{display:block}
 .role.on svg{color:#fff}
 .role .ck{position:absolute;top:12px;inset-inline-start:12px;display:none}
 .role.on .ck{display:block}
+.roles.small .role{height:96px;border-radius:16px;gap:8px;font-size:17px}
+.roles.small .role svg{width:26px;height:26px}
+.roles.small .role .ck{top:8px;inset-inline-start:8px}
+.roles.small .role .ck svg{width:16px;height:16px}
 .role .ck svg{width:22px;height:22px}
 .onb .wide{max-width:520px;margin:0 auto}
 </style>
@@ -592,7 +596,7 @@ function openProfile() {
     $layer.innerHTML = `<div class="sheet"><div class="bar"><button data-act="close">إلغاء</button><h2>الملف الشخصي</h2><button id="psave">حفظ</button></div><div class="body">
       <div style="display:flex;justify-content:center;margin:12px 0"><div class="avatar" style="width:104px;height:104px;font-size:44px">${name.trim() ? esc(name.trim()[0]) : ""}</div></div>
       <div class="sec"><div class="list"><div class="item"><span class="ico" style="background:var(--green)">${ICON.person}</span><input id="pname" value="${esc(name)}" placeholder="الاسم"></div></div></div>
-      <div class="sec roles">
+      <div class="sec roles small">
         <button class="role ${role === "student" ? "on" : ""}" data-r="student"><span class="ck">${ICON.check}</span>${ICON.grad}طالب</button>
         <button class="role ${role === "teacher" ? "on" : ""}" data-r="teacher"><span class="ck">${ICON.check}</span>${ICON.teacher}معلم</button></div>
     </div></div>`;

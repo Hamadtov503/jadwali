@@ -180,8 +180,28 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                 w.resume(throwing: MadrasatiError.timeout)
             }
         }
-        loggedIn = isOnSchoolSite
-        if !isOnSchoolSite { throw MadrasatiError.notLoggedIn }
+        let ok = await sessionActive()
+        loggedIn = ok
+        if !ok { throw MadrasatiError.notLoggedIn }
+    }
+
+    /// الجلسة قائمة فعلًا: الرابط من مدرستي، والصفحة ليست صفحة الدخول.
+    /// الرابط وحده لا يكفي: عند انتهاء الجلسة قد تعرض مدرستي صفحتها الرئيسية (/) بزر الدخول
+    /// دون تحويل إلى رابط فيه «login»، فكان التطبيق يعدّها دخولًا.
+    func sessionActive() async -> Bool {
+        guard isOnSchoolSite else { return false }
+        let state = (try? await js("""
+        const has = s => { try { return !!document.querySelector(s); } catch (e) { return false; } };
+        const inside = has('a[href*="ChangeUserType"]') || has('a[href*="/Dashboards/"]')
+          || has('a[href*="/TimeTable/"]') || has('a[href*="/Teacher/"]') || has('a[href*="/SchoolSchedule/"]')
+          || has('a[href*="logoff" i]') || has('a[href*="logout" i]') || has('a[href*="signout" i]');
+        if (inside) return 'in';
+        const login = has('input[type=password]') || has('a[href*="login" i]') || has('a[href*="/auth" i]')
+          || has('a[href*="nafath" i]') || has('form[action*="login" i]');
+        if (login) return 'out';
+        return (location.pathname === '/' || location.pathname === '') ? 'out' : 'in';
+        """)) ?? "in"
+        return state != "out"
     }
 
     /// يتحقق من الدخول بفتح الصفحة الرئيسية للمعلم: إن تحوّلت إلى صفحة الدخول فالجلسة منتهية.
@@ -190,7 +210,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             ?? URL(string: "https://schools.madrasati.sa/Dashboards/Schools")!
         do {
             try await load(url)
-            loggedIn = isOnSchoolSite
+            loggedIn = true
+            if lastError == MadrasatiError.notLoggedIn.errorDescription
+                || lastError == MadrasatiError.noSchool.errorDescription { lastError = nil }
         } catch MadrasatiError.notLoggedIn {
             loggedIn = false
         } catch {}
@@ -332,17 +354,43 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         // رقم المدرسة المشفر: من رابط صفحة الجدول.
         if schoolIdEnc == nil {
             try await load(Self.base)
-            let href = try await js("""
-            const a = Array.from(document.querySelectorAll('a[href*="/TimeTable/Index/"]'))[0];
-            return a ? a.getAttribute('href') : '';
-            """)
+            var href = try await timetableLink()
+            // الحساب قد يفتح بدور وليّ الأمر فلا يظهر رابط الجدول: ننتقل لدور المعلم ثم نبحث مرة أخرى.
+            if href.isEmpty, !(try await isTeacherRole()) {
+                try await load(Self.base.appendingPathComponent("Dashboards/Schools"))
+                let sw = try await js("""
+                for (let k = 0; k < 25; k++) {
+                  const a = document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent"]');
+                  if (a) return a.getAttribute('href');
+                  await new Promise(r => setTimeout(r, 200));
+                }
+                return '';
+                """)
+                if !sw.isEmpty, let u = URL(string: sw, relativeTo: Self.base) {
+                    try await load(u)
+                    href = try await timetableLink()
+                }
+            }
             note("رابط الجدول: \(href)")
             if let last = href.split(separator: "/").last, href.contains("/TimeTable/Index/") {
                 schoolIdEnc = String(last)
+                save()
             }
         }
         guard let sid = schoolIdEnc else { throw MadrasatiError.noSchool }
         try await load(Self.base.appendingPathComponent("Teacher/TimeTable/Index/\(sid)"))
+    }
+
+    /// رابط صفحة الجدول في الصفحة المفتوحة (قد تبنيه الصفحة بعد التحميل، فننتظر قليلًا).
+    private func timetableLink() async throws -> String {
+        try await js("""
+        for (let k = 0; k < 15; k++) {
+          const a = document.querySelector('a[href*="/TimeTable/Index/"]');
+          if (a) return a.getAttribute('href');
+          await new Promise(r => setTimeout(r, 200));
+        }
+        return '';
+        """)
     }
 
     /// GetCal ليوم واحد: Date يحدد الأسبوع (من الأحد إلى السبت)، و index يوم الأسبوع فيه
