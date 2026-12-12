@@ -32,7 +32,7 @@ struct SettingsView: View {
     struct ClassRef: Identifiable { let id: UUID }
     struct SubjectRow: Identifiable { let id = UUID(); var name: String }
     @FocusState private var focused: UUID?
-    @State private var editMode: EditMode = .inactive
+
 
     init(settings: SchoolSettings) {
         var st = settings
@@ -54,6 +54,7 @@ struct SettingsView: View {
                                 .focused($focused, equals: row.id)
                                 .submitLabel(.next)
                                 .onSubmit { insertSubject(after: row.id) }
+                            dragHandle
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) { deleteSubject(row.id) } label: {
@@ -76,6 +77,7 @@ struct SettingsView: View {
                                 .focused($focused, equals: c.id)
                                 .submitLabel(.next)
                                 .onSubmit { insertClass(after: c.id) }
+                            dragHandle
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) { deleteClass(c.id) } label: {
@@ -210,7 +212,6 @@ struct SettingsView: View {
             }
             .listRowBackground(Theme.surface)
             }
-            .environment(\.editMode, $editMode)
             .appFormBackground()
             .sheet(item: $editingClass) { ref in
                 ClassDetailView(schoolClass: classBinding(ref.id)) {
@@ -266,23 +267,21 @@ struct SettingsView: View {
 
     // MARK: - Rows
 
+    /// مقبض الترتيب: اضغط مطولًا على السطر واسحبه لتغيير مكانه.
+    private var dragHandle: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundColor(Theme.muted)
+            .frame(width: 30, height: 30)
+            .accessibilityLabel("اسحب للترتيب")
+    }
+
     /// عنوان القسم وعلى طرفه الآخر علامة الزائد.
     private func titleWithAdd(_ title: String, _ action: @escaping () -> Void) -> some View {
         HStack {
             SectionTitle(title)
             Spacer()
-            Button {
-                focused = nil
-                withAnimation { editMode = editMode == .active ? .inactive : .active }
-            } label: {
-                Image(systemName: editMode == .active ? "checkmark.circle.fill" : "arrow.up.arrow.down.circle.fill")
-                    .font(.system(size: 22))
-                    .foregroundColor(Theme.deepBrown)
-                    .frame(width: 36, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(editMode == .active ? "إنهاء الترتيب" : "ترتيب \(title)")
+
             Button(action: action) {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 22))
