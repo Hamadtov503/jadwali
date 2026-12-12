@@ -37,7 +37,7 @@ enum MadrasatiError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notLoggedIn: return "سجّل الدخول إلى مدرستي أولًا."
-        case .noSchool: return "افتح صفحة «الجدول» في مدرستي مرة واحدة من نافذة الدخول، ثم حدّث."
+        case .noSchool: return "لم أجد جدولك في حساب مدرستي. تأكد أن الحساب بدور المعلم ثم أعد المزامنة."
         case .timeout: return "تأخرت مدرستي في الاستجابة."
         case .failed(let m): return m
         }
@@ -235,6 +235,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Task { @MainActor in
             self.captureSchoolId(from: webView.url)
+            if self.navWaiter == nil { self.noteUserNavigation() }
             if let w = self.navWaiter { self.navWaiter = nil; w.resume() }
         }
     }
@@ -251,15 +252,35 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
     }
 
-    /// إذا فتح المعلم صفحة الجدول بنفسه نلتقط رقم المدرسة المشفر من الرابط.
+    /// رقم المدرسة المشفر من أي صفحة يفتحها المعلم: الجدول اليومي (/Teacher/TimeTable/Index/{id})، أو الأسبوعي
+    /// (TeacherSchedule?SchoolId={id})، أو صفحة المعلم الرئيسية (/SchoolManagment/Actions/Teacher/{id}). كلها الرقم نفسه.
     private func captureSchoolId(from url: URL?) {
         guard let u = url, u.host == Self.base.host else { return }
+        let isId = { (s: String) -> Bool in s.count >= 16 && s.allSatisfy { $0.isHexDigit } }
         let parts = u.path.split(separator: "/").map(String.init)
-        if let i = parts.firstIndex(where: { $0.lowercased() == "index" }),
-           parts.count > i + 1,
-           parts.map({ $0.lowercased() }).contains("timetable") {
-            schoolIdEnc = parts[i + 1]
-            save()
+        let lower = parts.map { $0.lowercased() }
+        var found: String?
+        if let i = lower.firstIndex(of: "index"), lower.contains("timetable"), parts.count > i + 1, isId(parts[i + 1]) {
+            found = parts[i + 1]
+        } else if lower.contains("teacherschedule"),
+                  let q = URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?
+                    .first(where: { $0.name.lowercased() == "schoolid" })?.value, isId(q) {
+            found = q
+        } else if let i = lower.firstIndex(of: "actions"), lower.dropFirst(i + 1).first == "teacher",
+                  parts.count > i + 2, isId(parts[i + 2]) {
+            found = parts[i + 2]
+        }
+        guard let id = found, id != schoolIdEnc else { return }
+        schoolIdEnc = id
+        save()
+    }
+
+    /// دخل المعلم بنفسه في نافذة الدخول (تنقّل ليس من التطبيق): نتحقق من الجلسة، فإن صارت قائمة
+    /// تصبح loggedIn = true، وتبدأ نافذة مدرستي مزامنة الجدول تلقائيًا.
+    private func noteUserNavigation() {
+        guard navWaiter == nil, isOnSchoolSite, loggedIn != true else { return }
+        Task { @MainActor in
+            if await self.sessionActive() { self.loggedIn = true }
         }
     }
 

@@ -50,6 +50,22 @@ struct AttendanceSheet: View {
                     .zIndex(4)
             }
         }
+        // بعد الدخول (أو أول مرة بجلسة قائمة) تتم مزامنة الجدول تلقائيًا، دون فتح صفحة الجدول.
+        .onChange(of: m.loggedIn) { now in
+            guard now == true else { return }
+            if screen == .login { screen = .home; autoSync() }
+            else if screen == .home && m.lastSync == nil { autoSync() }
+        }
+    }
+
+    /// مزامنة تلقائية: تستبدل الجدول بجدول مدرستي مباشرة.
+    private func autoSync() {
+        Task {
+            guard !m.busy, let w = await m.fetchWeek(days: Store.shared.settings.schoolDays), !w.isEmpty else { return }
+            Store.shared.importFromMadrasati(w)
+            m.lastSync = Date()
+            message = "تمت مزامنة الجدول: \(Fmt.n(w.count)) حصة"
+        }
     }
 
     private var title: String {
