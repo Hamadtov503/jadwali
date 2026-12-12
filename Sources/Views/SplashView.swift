@@ -1,16 +1,29 @@
 import SwiftUI
 
-/// يعرض الشاشة الافتتاحية ثم ينتقل إلى التطبيق.
+/// يعرض الشاشة الافتتاحية ثم صفحات الترحيب (أول مرة فقط) ثم التطبيق.
 struct LaunchContainer: View {
     @State private var showSplash = true
+    @State private var showOnboarding: Bool
+
+    init() {
+        UserRole.migrateExistingUser()
+        _showOnboarding = State(initialValue: UserDefaults.standard.string(forKey: UserRole.key) == nil)
+    }
 
     var body: some View {
         ZStack {
             RootView()
+            if showOnboarding {
+                OnboardingView {
+                    withAnimation(.easeOut(duration: 0.35)) { showOnboarding = false }
+                }
+                .transition(.opacity)
+                .zIndex(1)
+            }
             if showSplash {
                 SplashView()
                     .transition(.opacity)
-                    .zIndex(1)
+                    .zIndex(2)
             }
         }
         .onAppear {

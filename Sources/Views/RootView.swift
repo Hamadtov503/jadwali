@@ -31,6 +31,7 @@ struct RootView: View {
     @State private var exportItem: ExportItem?
     @State private var savedMessage: String?
     @AppStorage("userName") private var userName = ""
+    @AppStorage(UserRole.key) private var roleRaw = ""
     @Namespace private var modeNS
     @Environment(\.verticalSizeClass) private var verticalSize
 
@@ -257,7 +258,8 @@ struct RootView: View {
         let h = Weekdays.calendar.component(.hour, from: date)
         let base = (4..<12).contains(h) ? "صباح الخير" : "مساء الخير"
         let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "\(base) 👋" : "\(base) 👋 أ. \(name)"
+        let title = UserRole(rawValue: roleRaw) == .student ? "" : "أ. "
+        return name.isEmpty ? "\(base) 👋" : "\(base) 👋 \(title)\(name)"
     }
 
     private func circleButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {

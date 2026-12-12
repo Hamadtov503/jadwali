@@ -10,6 +10,9 @@ struct DayView: View {
     /// زر بعد آخر حصة اليوم: إرسال الغياب إلى WE CAN.
     var onSendAbsences: () -> Void = {}
     @State private var forward = true
+    /// الطالب لا يرى شيئًا من مدرستي ولا WE CAN.
+    @AppStorage(UserRole.key) private var roleRaw = ""
+    private var isTeacher: Bool { UserRole(rawValue: roleRaw) != .student }
     @State private var weekOffset = 0
 
     /// تاريخ مرجعي داخل الأسبوع المعروض.
@@ -90,6 +93,7 @@ struct DayView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("التقويم الدراسي")
+                        if isTeacher {
                         Button(action: onAttendance) {
                             // الشعار بخلفية شفافة، على دائرة بلون الزرين بجانبه.
                             Image("MadrasatiLogo")
@@ -101,6 +105,7 @@ struct DayView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("مدرستي")
+                        }
                         Button { withAnimation(.easeInOut(duration: 0.2)) { store.togglePauseToday() } } label: {
                             Image(systemName: store.settings.isPaused ? "bell.slash.fill" : "bell.fill")
                                 .font(.system(size: 17, weight: .semibold))
@@ -179,7 +184,7 @@ struct DayView: View {
                                 let row = ClassRow(item: item,
                                                    state: rowState(start: item.start, end: item.end, isToday: isToday, now: now),
                                                    now: now)
-                                if isToday && !store.isExample {
+                                if isToday && isTeacher && !store.isExample {
                                     Button { onLesson(item) } label: { row }
                                         .buttonStyle(.plain)
                                         .accessibilityHint("تحضير الحصة في مدرستي")
@@ -187,7 +192,7 @@ struct DayView: View {
                                     row
                                 }
                             }
-                            if isToday && !store.isExample, let last = items.map(\.end).max(), now >= last {
+                            if isToday && isTeacher && !store.isExample, let last = items.map(\.end).max(), now >= last {
                                 Button(action: onSendAbsences) {
                                     Label(WeCan.sentToday() ? "تم إرسال الغياب · إعادة الإرسال" : "إرسال الغياب إلى WE CAN",
                                           systemImage: WeCan.sentToday() ? "checkmark.circle.fill" : "paperplane.fill")

@@ -97,6 +97,8 @@ struct AvatarView: View {
 struct ProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("userName") private var userName = ""
+    @AppStorage(UserRole.key) private var roleRaw = ""
+    @State private var role: UserRole = .teacher
     @State private var name = ""
     @State private var showPicker = false
     @ObservedObject private var avatar = Avatar.shared
@@ -142,6 +144,13 @@ struct ProfileView: View {
                             .submitLabel(.done)
                     }
                 }
+
+                Section {
+                    SimpleGrid(items: [UserRole.teacher, .student], columns: 2) { r in
+                        Chip(title: r.title, selected: role == r) { role = r }
+                    }
+                    .padding(.vertical, 4)
+                }
             }
             .listRowBackground(Theme.surface)
             }
@@ -152,6 +161,7 @@ struct ProfileView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("حفظ") {
                         userName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        roleRaw = role.rawValue
                         dismiss()
                     }
                     .font(.body.weight(.semibold))
@@ -162,7 +172,7 @@ struct ProfileView: View {
             }
         }
         .navigationViewStyle(.stack)
-        .onAppear { name = userName }
+        .onAppear { name = userName; role = UserRole.current }
         .sheet(isPresented: $showPicker) {
             PhotoPicker(isPresented: $showPicker) { avatar.set($0) }
                 .ignoresSafeArea()
