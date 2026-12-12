@@ -101,7 +101,7 @@ struct OnboardingView: View {
             Text("أهلًا بك في جدولي")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(Theme.onBg)
-            Text("اكتب اسمك:")
+            Text("اسمك:")
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundColor(Theme.muted)
             HStack(spacing: 12) {
@@ -131,7 +131,7 @@ struct OnboardingView: View {
     private var rolePage: some View {
         VStack(spacing: 24) {
             Spacer(minLength: 20)
-            Text("اختر وظيفتك:")
+            Text("وظيفتك:")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(Theme.onBg)
                 .lineLimit(1)
@@ -148,36 +148,9 @@ struct OnboardingView: View {
     }
 
     private func roleCard(_ r: UserRole) -> some View {
-        let selected = role == r
-        return Button {
+        RoleCard(role: r, selected: role == r) {
             withAnimation(.easeInOut(duration: 0.18)) { role = r }
-        } label: {
-            VStack(spacing: 14) {
-                Image(systemName: r.icon)
-                    .font(.system(size: 40, weight: .semibold))
-                    .foregroundColor(selected ? .white : Theme.deepBrown)
-                    .frame(height: 50)
-                Text(r.title)
-                    .font(.system(.title3, design: .rounded).weight(.bold))
-                    .foregroundColor(selected ? .white : Theme.fg)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 170)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(selected ? Theme.deepBrown : Theme.surface))
-            .overlay(alignment: .topLeading) {
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 22))
-                        .foregroundColor(.white)
-                        .padding(12)
-                }
-            }
-            .shadow(color: Color.black.opacity(selected ? 0.14 : 0.05), radius: 10, x: 0, y: 4)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(r.title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var bottomButton: some View {
@@ -215,5 +188,42 @@ struct OnboardingView: View {
             roleRaw = r.rawValue
             onDone()
         }
+    }
+}
+
+/// بطاقة «طالب» / «معلم» الكبيرة: في صفحات الترحيب وفي الملف الشخصي بنفس الشكل والحجم.
+struct RoleCard: View {
+    let role: UserRole
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 14) {
+                Image(systemName: role.icon)
+                    .font(.system(size: 40, weight: .semibold))
+                    .foregroundColor(selected ? .white : Theme.deepBrown)
+                    .frame(height: 50)
+                Text(role.title)
+                    .font(.system(.title3, design: .rounded).weight(.bold))
+                    .foregroundColor(selected ? .white : Theme.fg)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 170)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(selected ? Theme.deepBrown : Theme.surface))
+            .overlay(alignment: .topLeading) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundColor(.white)
+                        .padding(12)
+                }
+            }
+            .shadow(color: Color.black.opacity(selected ? 0.14 : 0.05), radius: 10, x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(role.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -88,7 +88,13 @@ struct SettingsView: View {
                     .onMove { s.classes.move(fromOffsets: $0, toOffset: $1) }
                 }
 
-                Section(header: SectionTitle("اليوم الدراسي")) {
+                Section(header: SectionTitle("التوقيت")) {
+                    SimpleGrid(items: SchoolSettings.Season.allCases, columns: 2) { season in
+                        Chip(title: season.title, icon: season.icon, selected: s.season == season) {
+                            withAnimation(.easeInOut(duration: 0.2)) { s.switchSeason(to: season) }
+                        }
+                    }
+                    .padding(.vertical, 4)
                     Stepper(value: $s.dayStart, in: (5 * 60)...(12 * 60), step: 5) {
                         row("بداية الدوام", Fmt.time(s.dayStart), "sunrise.fill", Theme.orange)
                     }
@@ -102,10 +108,7 @@ struct SettingsView: View {
                         row("بين الحصص", s.passing == 0 ? "بدون" : Fmt.duration(s.passing),
                             "arrow.left.arrow.right", SubjectColor.teal.main)
                     }
-                }
-
-                if s.periodsPerDay > 1 {
-                    Section(header: SectionTitle("الفسحة")) {
+                    if s.periodsPerDay > 1 {
                         Toggle(isOn: $s.hasBreak) {
                             label("فسحة", "cup.and.saucer.fill", Theme.orange)
                         }
@@ -117,6 +120,20 @@ struct SettingsView: View {
                                 row("مدة الفسحة", Fmt.duration(s.breakLength), "timer", SubjectColor.pink.main)
                             }
                         }
+                    }
+                }
+
+                Section(header: SectionTitle("توقيت الحصص")) {
+                    let slots = s.periods()
+                    ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
+                        row("الحصة \(Fmt.n(i + 1))", Fmt.range(slot.start, slot.end), "bell.fill", Theme.blue)
+                        if let b = s.breakSlot(), i + 1 == s.breakAfter {
+                            row("الفسحة", Fmt.range(b.start, b.end), "cup.and.saucer.fill", Theme.orange)
+                        }
+                    }
+                    if slots.count < s.periodsPerDay {
+                        Text("تتجاوز بعض الحصص منتصف الليل.")
+                            .foregroundColor(.red)
                     }
                 }
 
@@ -134,20 +151,6 @@ struct SettingsView: View {
                         Stepper(value: dayPeriodsBinding(d), in: 1...max(s.periodsPerDay, 1)) {
                             row(Weekdays.names[d], Fmt.n(s.periodCount(on: d)), "list.number", Theme.green)
                         }
-                    }
-                }
-
-                Section(header: SectionTitle("توقيت الحصص")) {
-                    let slots = s.periods()
-                    ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
-                        row("الحصة \(Fmt.n(i + 1))", Fmt.range(slot.start, slot.end), "bell.fill", Theme.blue)
-                        if let b = s.breakSlot(), i + 1 == s.breakAfter {
-                            row("الفسحة", Fmt.range(b.start, b.end), "cup.and.saucer.fill", Theme.orange)
-                        }
-                    }
-                    if slots.count < s.periodsPerDay {
-                        Text("تتجاوز بعض الحصص منتصف الليل.")
-                            .foregroundColor(.red)
                     }
                 }
 

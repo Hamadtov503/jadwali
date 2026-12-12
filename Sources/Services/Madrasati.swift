@@ -266,6 +266,11 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             lessons = day.vacation ? [] : day.rows.compactMap(Self.lesson)
             lessonsDate = now
             save()
+            // أوقات الحصص في الإعدادات تتبع أوقات مدرستي.
+            Store.shared.syncTimes(lessons.compactMap { l -> (slot: Int, start: Int, end: Int)? in
+                guard let a = Self.minutes(l.start), let b = Self.minutes(l.end) else { return nil }
+                return (slot: l.slot, start: a, end: b)
+            })
         } catch {
             lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             note("خطأ: \(lastError ?? "")")
@@ -312,6 +317,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                                           subject: Self.str(row, "SubjectName").trimmingCharacters(in: .whitespaces)))
                 }
             }
+            Store.shared.syncTimes(out.map { (slot: $0.slot, start: $0.start, end: $0.end) })
             note("استيراد الأسبوع: \(out.count) حصة")
             return out
         } catch {

@@ -201,7 +201,50 @@ final class Store: ObservableObject {
 
     /// يستبدل الجدول بحصص مدرستي. الفصول والمواد الجديدة تُضاف للإعدادات (الفصل بلون جديد)،
     /// ووقت كل حصة من «توقيت الحصص» في الإعدادات حسب رقمها، وإلا فمن وقت مدرستي.
+    /// يضبط أوقات التوقيت المختار (صيفي أو شتوي) من أوقات الحصص في مدرستي (StartTime/EndTime لكل حصة برقمها):
+    /// مدة الحصة الأكثر تكرارًا، وما بين الحصص من أصغر فرق بين حصتين متتاليتين (حتى ١٠ دقائق)، والفسحة من أكبر فرق
+    /// فوق ذلك، وبداية الدوام من أول حصة معروفة. ما لم يظهر في الحصص يبقى كما هو. يرجع true إن تغيّر شيء.
+    @discardableResult
+    func syncTimes(_ times: [(slot: Int, start: Int, end: Int)]) -> Bool {
+        var bySlot: [Int: (start: Int, end: Int)] = [:]
+        for t in times where t.slot >= 1 && t.slot <= 12 && t.end > t.start && bySlot[t.slot] == nil {
+            bySlot[t.slot] = (t.start, t.end)
+        }
+        guard let first = bySlot.keys.min(), let firstSlot = bySlot[first] else { return false }
+        var s = settings
+        var t = s.timing
+        var counts: [Int: Int] = [:]
+        for v in bySlot.values { counts[v.end - v.start, default: 0] += 1 }
+        if let len = counts.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) })?.key,
+           (20...120).contains(len) {
+            t.periodLength = len
+        }
+        var gaps: [(after: Int, gap: Int)] = []
+        for n in bySlot.keys.sorted() {
+            if let a = bySlot[n], let b = bySlot[n + 1] { gaps.append((n, b.start - a.end)) }
+        }
+        if let p = gaps.map(\.gap).filter({ (0...10).contains($0) }).min() { t.passing = p }
+        if let big = gaps.filter({ $0.gap > 10 && $0.gap <= 60 }).max(by: { $0.gap < $1.gap }) {
+            t.hasBreak = true
+            t.breakAfter = big.after
+            t.breakLength = big.gap
+        }
+        if let last = bySlot.keys.max(), last > s.periodsPerDay { s.periodsPerDay = last }
+        var offset = 0
+        for n in stride(from: 1, to: first, by: 1) {
+            offset += t.periodLength + ((t.hasBreak && n == t.breakAfter) ? t.breakLength : t.passing)
+        }
+        let start = firstSlot.start - offset
+        if (5 * 60...12 * 60).contains(start) { t.dayStart = start }
+        if t.breakAfter >= s.periodsPerDay { t.hasBreak = false }
+        guard t != s.timing || s.periodsPerDay != settings.periodsPerDay else { return false }
+        s.timing = t
+        updateSettings(s)
+        return true
+    }
+
     func importFromMadrasati(_ lessons: [Madrasati.WeekLesson]) {
+        syncTimes(lessons.map { (slot: $0.slot, start: $0.start, end: $0.end) })
         var s = settings
         var imported: [ClassItem] = []
         for l in lessons.sorted(by: { ($0.weekday, $0.slot) < ($1.weekday, $1.slot) }) {

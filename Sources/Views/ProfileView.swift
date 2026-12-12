@@ -146,10 +146,16 @@ struct ProfileView: View {
                 }
 
                 Section {
-                    SimpleGrid(items: [UserRole.student, .teacher], columns: 2) { r in
-                        Chip(title: r.title, icon: r.icon, selected: role == r) { role = r }
+                    HStack(spacing: 14) {
+                        ForEach([UserRole.student, .teacher], id: \.self) { r in
+                            RoleCard(role: r, selected: role == r) {
+                                withAnimation(.easeInOut(duration: 0.18)) { role = r }
+                            }
+                        }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 6)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear)
                 }
             }
             .listRowBackground(Theme.surface)

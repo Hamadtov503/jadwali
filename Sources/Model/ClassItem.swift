@@ -95,6 +95,11 @@ struct SchoolSettings: Codable, Equatable {
     var notifyEnd = false
     /// الإشعارات موقوفة حتى نهاية هذا اليوم (للغياب).
     var pausedUntil: Date? = nil
+    /// التوقيت المختار. القيم أعلاه (بداية الدوام ومدة الحصة وما بين الحصص والفسحة) هي توقيته،
+    /// والتوقيت الآخر محفوظ في `summer` أو `winter` حتى يُختار.
+    var season: Season = .summer
+    var summer: Timing? = nil
+    var winter: Timing? = nil
 
     /// الإشعارات موقوفة الآن.
     var isPaused: Bool {
@@ -107,6 +112,7 @@ struct SchoolSettings: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case dayStart, periodsPerDay, periodLength, passing, hasBreak, breakAfter, breakLength
         case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd, pausedUntil
+        case season, summer, winter
     }
 
     /// يقرأ الإعدادات القديمة التي لا تحوي الحقول الجديدة.
@@ -127,6 +133,50 @@ struct SchoolSettings: Codable, Equatable {
         notifyStart = try c.decodeIfPresent(Bool.self, forKey: .notifyStart) ?? false
         notifyEnd = try c.decodeIfPresent(Bool.self, forKey: .notifyEnd) ?? false
         pausedUntil = try c.decodeIfPresent(Date.self, forKey: .pausedUntil)
+        season = try c.decodeIfPresent(Season.self, forKey: .season) ?? .summer
+        summer = try c.decodeIfPresent(Timing.self, forKey: .summer)
+        winter = try c.decodeIfPresent(Timing.self, forKey: .winter)
+    }
+
+    enum Season: String, Codable, CaseIterable, Hashable {
+        case summer, winter
+        var title: String { self == .summer ? "الصيفي" : "الشتوي" }
+        var icon: String { self == .summer ? "sun.max.fill" : "snowflake" }
+        /// بداية الدوام الافتراضية: الصيفي ٧:٠٠ والشتوي ٧:١٥.
+        var defaultStart: Int { self == .summer ? 7 * 60 : 7 * 60 + 15 }
+    }
+
+    /// أوقات الدوام لتوقيت واحد (صيفي أو شتوي).
+    struct Timing: Codable, Equatable {
+        var dayStart: Int
+        var periodLength: Int
+        var passing: Int
+        var hasBreak: Bool
+        var breakAfter: Int
+        var breakLength: Int
+    }
+
+    /// أوقات التوقيت المختار.
+    var timing: Timing {
+        get { Timing(dayStart: dayStart, periodLength: periodLength, passing: passing,
+                     hasBreak: hasBreak, breakAfter: breakAfter, breakLength: breakLength) }
+        set {
+            dayStart = newValue.dayStart; periodLength = newValue.periodLength; passing = newValue.passing
+            hasBreak = newValue.hasBreak; breakAfter = newValue.breakAfter; breakLength = newValue.breakLength
+        }
+    }
+
+    /// ينتقل إلى التوقيت الآخر: يحفظ أوقات الحالي، ويأخذ أوقات الجديد المحفوظة، أو أوقات الحالي
+    /// ببداية الدوام الافتراضية للجديد إن لم يُضبط من قبل.
+    mutating func switchSeason(to new: Season) {
+        guard new != season else { return }
+        if season == .summer { summer = timing } else { winter = timing }
+        if let saved = new == .summer ? summer : winter {
+            timing = saved
+        } else {
+            dayStart = new.defaultStart
+        }
+        season = new
     }
 
     /// عدد حصص يوم معيّن.
