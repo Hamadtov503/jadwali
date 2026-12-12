@@ -160,6 +160,11 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     func load(_ request: URLRequest) async throws {
+        try await navigate { _ = $0.load(request) }
+    }
+
+    /// يبدأ انتقالًا (تحميل رابط أو إرسال نموذج من داخل الصفحة) وينتظر اكتماله.
+    func navigate(_ start: @escaping (WKWebView) -> Void) async throws {
         parkIfNeeded()
         navWaiter?.resume(throwing: MadrasatiError.failed("أُلغي التحميل"))
         navWaiter = nil
@@ -167,7 +172,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let token = navToken
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             navWaiter = c
-            webView.load(request)
+            start(webView)
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 40_000_000_000)
                 guard let self = self, self.navToken == token, let w = self.navWaiter else { return }
@@ -641,10 +646,10 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     // MARK: - Lesson preparation (تحضير الدرس)
 
     /// صفحة الجدول الأسبوعي للمعلم في مدرستي (منها يبدأ «إعداد الدرس»).
-    func prepURL(_ l: MLesson) -> URL? {
+    func prepURL(schoolId: String) -> URL? {
         var c = URLComponents(url: Self.base.appendingPathComponent("SchoolSchedule/Schedule/TeacherSchedule"),
                               resolvingAgainstBaseURL: false)
-        c?.queryItems = [URLQueryItem(name: "SchoolId", value: l.schoolIdDec)]
+        c?.queryItems = [URLQueryItem(name: "SchoolId", value: schoolId)]
         return c?.url
     }
 
@@ -657,6 +662,122 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return Weekdays.calendar.date(from: g.dateComponents([.year, .month, .day], from: utc))
     }
 
+    /// أحد الأسبوع الذي فيه التاريخ.
+    static func sunday(of date: Date) -> Date {
+        let d = Weekdays.calendar.startOfDay(for: date)
+        return Weekdays.calendar.date(byAdding: .day, value: -Weekdays.weekday(of: d), to: d) ?? d
+    }
+
+    /// رقم أسبوع الدراسة في العام كله وعدد أسابيع العام (من `SchoolCalendar`): مسارات مدرستي «مقررات العام
+    /// الدراسي» تضم دروس الفصلين، فالأسبوع الأول من الفصل الثاني يأتي بعد آخر أسبوع من الأول.
+    static func studyWeek(of date: Date) -> (week: Int, total: Int)? {
+        guard let w = SchoolCalendar.week(on: date) else { return nil }
+        let sun = sunday(of: date)
+        let days = (0..<5).compactMap { Weekdays.calendar.date(byAdding: .day, value: $0, to: sun) }
+        guard let s = days.lazy.compactMap({ SchoolCalendar.semester(on: $0) }).first else { return nil }
+        var before = 0
+        for x in SchoolCalendar.semesters {
+            if x.start == s.start { break }
+            before += SchoolCalendar.totalWeeks(in: x)
+        }
+        let total = SchoolCalendar.semesters.reduce(0) { $0 + SchoolCalendar.totalWeeks(in: $1) }
+        return (before + w.number, max(total, 1))
+    }
+
+    /// حصة من الجدول الأسبوعي للمعلم، ومعها الدرس المقترح لها.
+    struct PrepCard: Codable, Identifiable, Equatable {
+        var id: String { "\(day)-\(slot)-\(classId)" }
+        let day: Int
+        let slot: Int
+        let classId: String
+        let className: String
+        let subject: String
+        /// new: بانتظار الإعداد، prepared: مُعدّة، closed: مضى وقتها دون إعداد.
+        let state: String
+        let href: String?
+        let data: String?
+        /// [المسار، الوحدة (والفصل)، الدرس] بأرقام شجرة مدرستي.
+        let chain: [String]?
+        let path: [String]?
+        let lesson: String?
+        let index: Int?
+        let total: Int?
+    }
+
+    /// الدرس المقترح للحصة المفتوحة في «تحضير الدرس».
+    @Published private(set) var plannedPick: PrepCard?
+
+    /// يقرأ حصص الأسبوع من الجدول الأسبوعي (POST إلى GetTeacherSchedule بالرابط الموجود في الصفحة، ومعه رمز
+    /// الحماية الذي تضيفه الصفحة لطلبات jQuery)، ثم يقترح لكل حصة بانتظار الإعداد درسًا من شجرة مسارها
+    /// (GET إلى DrawTreeToClassLesson). مدرستي لا تعطي رقم أسبوع للدروس، فالتوزيع متساوٍ على أسابيع الفصل:
+    /// الفصل الذي له k حصص في الأسبوع تأخذ حصته رقم j الدرس floor(((أسبوع-1)×k + j) × عدد الدروس / (أسابيع الفصل × k)).
+    /// قراءة فقط.
+    func planWeek(of date: Date) async throws -> [PrepCard] {
+        guard let sid = schoolIdEnc ?? lessons.first?.schoolIdDec, let url = prepURL(schoolId: sid) else {
+            throw MadrasatiError.noSchool
+        }
+        try await load(url)
+        let info = Self.studyWeek(of: date)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "yyyy/MM/dd"
+        let raw = try await js("""
+        const date = '\(f.string(from: Self.sunday(of: date)))', week = \(info?.week ?? 0), totalWeeks = \(max(info?.total ?? 1, 1));
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        for (let k = 0; k < 50 && (typeof getTeacherScheduleUrl === 'undefined' || !window.jQuery); k++) await wait(200);
+        if (typeof getTeacherScheduleUrl === 'undefined' || !window.jQuery) throw new Error('لم تكتمل صفحة الجدول الأسبوعي');
+        const school = (document.querySelector('#hSchoolId') || {}).value || new URLSearchParams(location.search).get('SchoolId') || '';
+        const treeUrl = '/Teacher/Lessons/DrawTreeToClassLesson?schoolId=' + encodeURIComponent(school);
+        const data = await new Promise((res, rej) => jQuery.post(getTeacherScheduleUrl + '&week=0&ScheduleDate=' + date, null)
+          .done(res).fail(x => rej(new Error('GetTeacherSchedule ' + x.status))));
+        const doc = new DOMParser().parseFromString((data && data.html) || data, 'text/html');
+        const txt = (c, s) => { const e = c.querySelector(s); return e ? e.textContent.trim().replace(/\\s+/g, ' ') : ''; };
+        const cards = Array.from(doc.querySelectorAll('.cs-lesson-card')).map(c => {
+          const a = c.querySelector('a[href*="ManageLecture"]');
+          return {day: +c.dataset.day || 0, slot: +c.dataset.lectureId || 0, classId: c.dataset.classId || '', subjectId: c.dataset.subjectId || '',
+            className: txt(c, 'small'), subject: txt(c, 'h2'),
+            state: a ? 'prepared' : (c.classList.contains('no-lesson') && c.dataset.data ? 'new' : 'closed'),
+            href: a ? a.getAttribute('href') : null, data: c.dataset.data || null};
+        }).sort((x, y) => x.day - y.day || x.slot - y.slot);
+        const get = id => new Promise((res, rej) => jQuery.ajax({url: treeUrl, type: 'GET', dataType: 'json', cache: false, data: {id: id}})
+          .done(r => res((r && r.obj) || [])).fail(x => rej(new Error('DrawTreeToClassLesson ' + x.status))));
+        const trees = {};
+        async function flatOf(track) {
+          if (trees[track]) return trees[track];
+          const flat = [];
+          async function walk(id, ids, titles, depth) {
+            if (depth > 5) return;
+            const items = (await get(id)).filter(x => x.CodeType !== 'ClassRoomG');
+            if (!items.length) return;
+            if (items[0].CodeType === 'LESSON') {
+              items.forEach(x => flat.push({chain: [String(track)].concat(ids, [String(x.Id)]), path: titles, lesson: (x.Title || '').trim()}));
+              return;
+            }
+            for (const x of items) await walk(x.Id, ids.concat([String(x.Id)]), titles.concat([(x.Title || '').trim()]), depth + 1);
+          }
+          await walk(track, [], [], 0);
+          return trees[track] = flat;
+        }
+        if (week > 0) {
+          for (const c of cards) {
+            if (c.state !== 'new' || !c.subjectId) continue;
+            const flat = await flatOf(c.subjectId);
+            if (!flat.length) continue;
+            const same = cards.filter(x => x.classId === c.classId && x.subject === c.subject);
+            const k = same.length, j = same.indexOf(c);
+            const idx = Math.min(flat.length - 1, Math.max(0, Math.floor(((week - 1) * k + j) * flat.length / (totalWeeks * k))));
+            Object.assign(c, flat[idx], {index: idx, total: flat.length});
+          }
+        }
+        cards.forEach(c => { delete c.subjectId; });
+        return JSON.stringify(cards);
+        """)
+        let cards = (try? JSONDecoder().decode([PrepCard].self, from: Data(raw.utf8))) ?? []
+        note("إعداد الدرس: الأسبوع \(info?.week ?? 0) — \(cards.count) حصة، \(cards.filter { $0.state == "new" }.count) بانتظار الإعداد")
+        return cards
+    }
+
     enum PrepState: Equatable {
         /// صفحة «إعداد الدرس» مفتوحة وفيها قائمة المسار التعليمي.
         case form
@@ -665,158 +786,110 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         case unavailable(String)
     }
 
-    /// يفتح «إعداد الدرس» للحصة كما تفعل صفحة الجدول الأسبوعي: يقرأ بطاقة الحصة من GetTeacherSchedule
-    /// (POST بالرابط الموجود في الصفحة، ومعه رمز الحماية الذي تضيفه الصفحة لطلبات jQuery)، ثم:
-    /// بطاقة `no-lesson` ← POST بقيمة `data` إلى /Teacher/Lessons/MultiLessonDetailsNew (لا يحفظ شيئًا)،
-    /// وبطاقة فيها رابط ManageLecture ← الحصة مُعدّة فتُفتح صفحتها.
+    /// يفتح «إعداد الدرس» لحصة اليوم: يقرأ بطاقتها من خطة أسبوعها (اليوم ورقم الحصة والفصل)،
+    /// فإن كانت بانتظار الإعداد فتح صفحة الإعداد لها وحدها، وإن كانت مُعدّة فتح صفحة «إدارة الحصص».
     func openPrep(_ l: MLesson) async throws -> PrepState {
-        guard let url = prepURL(l), let date = Self.lessonDate(l) else { throw MadrasatiError.failed("رابط الحصة غير صالح.") }
-        try await load(url)
-        let sunday = Weekdays.calendar.date(byAdding: .day, value: -Weekdays.weekday(of: date), to: date) ?? date
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
-        f.dateFormat = "yyyy/MM/dd"
-        let raw = try await js("""
-        const day = '\(Weekdays.weekday(of: date))', slot = '\(l.slot)', cls = '\(l.classRoomId)', date = '\(f.string(from: sunday))';
-        const wait = ms => new Promise(r => setTimeout(r, ms));
-        for (let k = 0; k < 50 && (typeof getTeacherScheduleUrl === 'undefined' || !window.jQuery); k++) await wait(200);
-        if (typeof getTeacherScheduleUrl === 'undefined' || !window.jQuery) return JSON.stringify({state: 'error', reason: 'لم تكتمل صفحة الجدول الأسبوعي'});
-        const data = await new Promise((res, rej) => jQuery.post(getTeacherScheduleUrl + '&week=0&ScheduleDate=' + date, null)
-          .done(res).fail(x => rej(new Error('GetTeacherSchedule ' + x.status))));
-        const doc = new DOMParser().parseFromString((data && data.html) || data, 'text/html');
-        const all = Array.from(doc.querySelectorAll('.cs-lesson-card'));
-        const cards = all.filter(c => c.dataset.day === day && c.dataset.lectureId === slot);
-        const card = cards.find(c => c.dataset.classId === cls) || cards[0];
-        if (!card) return JSON.stringify({state: 'none', cards: all.length});
-        const link = card.querySelector('a[href*="ManageLecture"]');
-        if (link) return JSON.stringify({state: 'prepared', href: link.getAttribute('href')});
-        if (card.classList.contains('no-lesson') && card.dataset.data) {
-          const form = document.querySelector('#form-lesson');
-          return JSON.stringify({state: 'new', data: card.dataset.data, action: (form && form.getAttribute('action')) || '/Teacher/Lessons/MultiLessonDetailsNew'});
+        guard let date = Self.lessonDate(l) else { throw MadrasatiError.failed("رابط الحصة غير صالح.") }
+        if schoolIdEnc == nil { schoolIdEnc = l.schoolIdDec }
+        let cards = try await planWeek(of: date)
+        let day = Weekdays.weekday(of: date)
+        let same = cards.filter { $0.day == day && $0.slot == l.slot }
+        guard let card = same.first(where: { $0.classId == l.classRoomId }) ?? same.first else {
+            return .unavailable("لم أجد الحصة في الجدول الأسبوعي")
         }
-        return JSON.stringify({state: 'closed'});
-        """)
-        guard let o = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else {
-            throw MadrasatiError.failed("تعذّرت قراءة الجدول الأسبوعي.")
-        }
-        let state = (o["state"] as? String) ?? ""
-        note("إعداد الدرس: الحصة \(l.slot) \(l.className) ← \(state)")
-        switch state {
+        plannedPick = card
+        switch card.state {
         case "new":
-            guard let d = o["data"] as? String, let action = o["action"] as? String,
-                  let target = URL(string: action, relativeTo: Self.base) else { break }
-            var req = URLRequest(url: target)
-            req.httpMethod = "POST"
-            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            var allowed = CharacterSet.alphanumerics
-            allowed.insert(charactersIn: "-._~")
-            req.httpBody = Data(("data=" + (d.addingPercentEncoding(withAllowedCharacters: allowed) ?? d)).utf8)
-            try await load(req)
-            return try await waitForPlanForm() ? .form : .unavailable("لم تظهر صفحة إعداد الدرس")
+            guard let d = card.data else { break }
+            try await openForm(data: d)
+            return .form
         case "prepared":
-            if let href = o["href"] as? String, let u = URL(string: href, relativeTo: Self.base) {
+            if let href = card.href, let u = URL(string: href, relativeTo: Self.base) {
                 try await load(u)
                 return .prepared
             }
-        case "closed":
-            return .unavailable("لا يمكن إعداد درس لحصة مضى وقتها")
-        case "none":
-            return .unavailable("لم أجد الحصة في الجدول الأسبوعي")
         default:
-            break
+            return .unavailable("لا يمكن إعداد درس لحصة مضى وقتها")
         }
-        return .unavailable((o["reason"] as? String) ?? "تعذّر فتح إعداد الدرس")
+        return .unavailable("تعذّر فتح إعداد الدرس")
     }
 
-    /// صفحة «إعداد الدرس» تحمّل نموذجها بعد فتحها (POST إلى /Teacher/Lessons/MlutiLessonPlan).
-    private func waitForPlanForm() async throws -> Bool {
+    /// يرسل قيمة `data` لبطاقة الحصة إلى /Teacher/Lessons/MultiLessonDetailsNew كما يفعل زر «إعداد الدرس»
+    /// (نموذج POST من داخل الصفحة، بلا رمز حماية)، ثم ينتظر نموذج الإعداد (POST إلى MlutiLessonPlan). لا يحفظ شيئًا.
+    private func openForm(data: String) async throws {
+        let d = String(data.filter { $0.isLetter || $0.isNumber })
+        try await navigate { w in
+            w.evaluateJavaScript("""
+            (function () {
+              var f = document.createElement('form');
+              f.method = 'post';
+              f.action = '/Teacher/Lessons/MultiLessonDetailsNew';
+              var i = document.createElement('input');
+              i.type = 'hidden'; i.name = 'data'; i.value = '\(d)';
+              f.appendChild(i);
+              document.body.appendChild(f);
+              f.submit();
+            })();
+            """)
+        }
         let r = try await js("""
         for (let k = 0; k < 100; k++) {
-          if (document.querySelector('#LessonForm #SelectedUnitId')) return 'yes';
+          if (document.querySelector('#LessonForm #SelectedUnitId') && typeof DrawTrees === 'function') return 'yes';
           await new Promise(r => setTimeout(r, 200));
         }
         return 'no';
         """)
-        return r == "yes"
+        if r != "yes" { throw MadrasatiError.failed("لم تظهر صفحة إعداد الدرس") }
     }
 
-    struct SmartPick {
-        let ok: Bool
-        let path: [String]
-        let lesson: String
-        let index: Int
-        let total: Int
-        let reason: String
-    }
-
-    /// الاختيار الذكي في صفحة «إعداد الدرس»: يقرأ شجرة المسار التعليمي كاملة من الطلب الذي تستخدمه الصفحة
-    /// (GET بالرابط في #hfDrawTree، الحقل id؛ الرد {obj:[{Id, CodeType: UNIT|CHAP|LESSON, Title}]})،
-    /// ويرتّب الدروس كلها، ويختار درس الأسبوع بتوزيع متساوٍ على أسابيع الفصل (مدرستي لا تعطي رقم أسبوع للدرس)،
-    /// ثم يختاره في قوائم الصفحة كما يفعل المعلم (DrawTrees لكل مستوى). لا يحفظ شيئًا.
-    func smartSelect(week: Int, totalWeeks: Int) async throws -> SmartPick {
-        let raw = try await js("""
-        const week = \(max(week, 1)), totalWeeks = \(max(totalWeeks, 1));
+    /// يختار المسار ثم الوحدة ثم الدرس في قوائم صفحة الإعداد كما يفعل المعلم (DrawTrees لكل مستوى).
+    private func applyChain(_ chain: [String]) async throws {
+        guard let json = try? JSONSerialization.data(withJSONObject: chain), let list = String(data: json, encoding: .utf8) else { return }
+        let r = try await js("""
+        const chain = \(list);
         const wait = ms => new Promise(r => setTimeout(r, ms));
         async function until(f, n = 75) { for (let k = 0; k < n; k++) { const v = f(); if (v) return v; await wait(200); } return null; }
         const track = await until(() => document.querySelector('#SelectedUnitId'));
-        if (!track || !window.jQuery || typeof DrawTrees !== 'function') return JSON.stringify({ok: false, reason: 'لم تظهر قائمة «المسار التعليمي للحصة»'});
-        const treeUrl = (document.querySelector('#hfDrawTree') || {}).value;
-        if (!treeUrl) return JSON.stringify({ok: false, reason: 'لم أجد رابط شجرة الدروس'});
-        const opts = Array.from(track.options).filter(o => o.value);
-        const subj = (document.querySelector('#LessonForm #SubjectId') || {}).value;
-        const t = opts.find(o => o.value === subj) || opts.find(o => o.value === track.value) || opts[0];
-        if (!t) return JSON.stringify({ok: false, reason: 'لا يوجد مسار تعليمي لهذه الحصة'});
-        const get = id => new Promise((res, rej) => jQuery.ajax({url: treeUrl, type: 'GET', dataType: 'json', cache: false, data: {id: id}})
-          .done(r => res((r && r.obj) || [])).fail(x => rej(new Error('DrawTreeToClassLesson ' + x.status))));
-        const flat = [];
-        async function walk(id, path, depth) {
-          if (depth > 5) return;
-          const items = (await get(id)).filter(x => x.CodeType !== 'ClassRoomG');
-          if (!items.length) return;
-          if (items[0].CodeType === 'LESSON') {
-            items.forEach(x => flat.push({path: path, id: String(x.Id), title: (x.Title || '').trim()}));
-            return;
-          }
-          for (const x of items) await walk(x.Id, path.concat([{id: String(x.Id), title: (x.Title || '').trim()}]), depth + 1);
-        }
-        await walk(t.value, [], 0);
-        if (!flat.length) return JSON.stringify({ok: false, reason: 'لا توجد دروس في هذا المسار'});
-        const idx = Math.min(flat.length - 1, Math.max(0, Math.floor((week - 1) * flat.length / totalWeeks)));
-        const pick = flat[idx];
+        if (!track || !window.jQuery || typeof DrawTrees !== 'function') return 'لم تظهر قائمة «المسار التعليمي للحصة»';
+        if (!Array.from(track.options).some(o => o.value === chain[0])) return 'المسار التعليمي غير موجود في الصفحة';
         jQuery('#trees').empty();
         const lc = document.querySelector('#hfLevelsCount'); if (lc) lc.value = 1;
-        jQuery(track).val(t.value).trigger('change.select2');
-        DrawTrees(1, t.value);
-        const chain = pick.path.map(p => p.id).concat([pick.id]);
-        for (let i = 0; i < chain.length; i++) {
-          const level = i + 2, v = chain[i];
+        jQuery(track).val(chain[0]).trigger('change.select2');
+        DrawTrees(1, chain[0]);
+        for (let i = 1; i < chain.length; i++) {
+          const level = i + 1, v = chain[i];
           const sel = await until(() => {
             const s = document.querySelector('#SelectedTrees_' + level);
             return s && Array.from(s.options).some(o => o.value === v) ? s : null;
           });
-          if (!sel) return JSON.stringify({ok: false, reason: 'لم تظهر قائمة المستوى ' + level});
+          if (!sel) return 'لم تظهر قائمة المستوى ' + level;
           if (i === chain.length - 1) {
             jQuery(sel).val([v]).trigger('change');
+            sel.scrollIntoView({block: 'center'});
           } else {
             jQuery(sel).val(v).trigger('change.select2');
             DrawTrees(level, v);
           }
         }
-        const last = document.querySelector('#SelectedTrees_' + (chain.length + 1));
-        if (last) last.scrollIntoView({block: 'center'});
-        return JSON.stringify({ok: true, path: pick.path.map(p => p.title), lesson: pick.title, index: idx, total: flat.length});
+        return 'ok';
         """)
-        note("الاختيار الذكي: \(raw)")
-        guard let o = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else {
-            throw MadrasatiError.failed("تعذّرت قراءة نتيجة الاختيار.")
+        if r != "ok" { throw MadrasatiError.failed(r) }
+    }
+
+    struct SmartPick {
+        let path: [String]
+        let lesson: String
+        let index: Int
+        let total: Int
+    }
+
+    /// الاختيار الذكي في صفحة الإعداد المفتوحة: يختار الدرس المقترح للحصة من خطة الأسبوع. لا يحفظ شيئًا.
+    func smartSelect() async throws -> SmartPick {
+        guard let p = plannedPick, let chain = p.chain, let lesson = p.lesson else {
+            throw MadrasatiError.failed("لا يوجد درس مقترح لهذه الحصة")
         }
-        return SmartPick(ok: (o["ok"] as? Bool) ?? false,
-                         path: (o["path"] as? [String]) ?? [],
-                         lesson: (o["lesson"] as? String) ?? "",
-                         index: (o["index"] as? Int) ?? 0,
-                         total: (o["total"] as? Int) ?? 0,
-                         reason: (o["reason"] as? String) ?? "")
+        try await applyChain(chain)
+        return SmartPick(path: p.path ?? [], lesson: lesson, index: p.index ?? 0, total: p.total ?? 0)
     }
 
     struct PrepStatus {
@@ -826,7 +899,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let resources: Int
         /// نوع الحصة «مراجعة» (لا تشترط مدرستي تكليفات له).
         let review: Bool
-        var canFinish: Bool { resources > 0 || review }
+        var needsEnrichment: Bool { resources == 0 && !review }
     }
 
     func prepStatus() async throws -> PrepStatus {
@@ -845,26 +918,63 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                           review: (o["review"] as? Bool) ?? false)
     }
 
-    /// يحفظ بأزرار الصفحة نفسها بعد تأكيد المعلم (لا نرسل طلب الحفظ بأنفسنا):
-    /// `finish` ← «حفظ و إنهاء» (.submit-form-btn: يتحقق ثم يرسل LessonForm إلى /Teacher/Lessons/SaveLastLessonPlan
-    /// مع __RequestVerificationToken، فتنتقل الصفحة)، وإلا ← «حفظ كمسودة» (.submit-form-draft: ajax إلى
-    /// SaveLastLessonPlan بـ IsDraft=true، ثم رسالة الصفحة showMessage). يعيد رسالة النتيجة.
-    func savePrep(finish: Bool) async throws -> (ok: Bool, message: String) {
-        _ = try await js("""
+    /// يضيف أول إثراء من «بنك الإثراءات» للدرس المختار كما يفعل المعلم: «إضافة إثراء» (loadActivities ← AddActivity،
+    /// ثم القائمة من GetActivitiesList) ثم «اختر الإثراء» (addActivityToLesson: يضيفه إلى listOfActivities في الصفحة
+    /// ويرسل AddActivityToLecture). يعيد اسم الإثراء.
+    func addEnrichment() async throws -> String {
+        let raw = try await js("""
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        async function until(f, n = 100) { for (let k = 0; k < n; k++) { const v = f(); if (v) return v; await wait(200); } return null; }
+        if (Array.isArray(window.listOfActivities) && window.listOfActivities.length)
+          return JSON.stringify({ok: true, name: window.listOfActivities[0].activityName || ''});
+        if (typeof loadActivities !== 'function') return JSON.stringify({ok: false, reason: 'لم أجد زر «إضافة إثراء»'});
+        const old = document.querySelector('#divSearchActivitesResultId'); if (old) old.innerHTML = '';
+        loadActivities();
+        const box = await until(() => { const d = document.querySelector('#divSearchActivitesResultId'); return d && d.innerHTML.trim() ? d : null; });
+        const btn = box && box.querySelector('.selectActivity');
+        const m = btn && (btn.getAttribute('onclick') || '').match(/addActivityToLesson\\('([^']+)'\\)/);
+        if (!m || typeof addActivityToLesson !== 'function') {
+          if (typeof showhidedivs === 'function') showhidedivs('secondPage', 'mainPage');
+          return JSON.stringify({ok: false, reason: 'لا يوجد إثراء لهذا الدرس في بنك الإثراءات'});
+        }
+        const name = (document.getElementById('activityName_' + m[1]) || {}).value || '';
+        addActivityToLesson(m[1]);
+        await wait(500);
+        return JSON.stringify({ok: Array.isArray(window.listOfActivities) && window.listOfActivities.length > 0, name: name, reason: 'لم يُضف الإثراء'});
+        """)
+        let o = (try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any]) ?? [:]
+        note("إعداد الدرس: إثراء \(raw)")
+        guard (o["ok"] as? Bool) == true else {
+            throw MadrasatiError.failed((o["reason"] as? String) ?? "لم يُضف الإثراء")
+        }
+        return (o["name"] as? String) ?? ""
+    }
+
+    /// يضغط «حفظ و إنهاء» في الصفحة نفسها بعد تأكيد المعلم (لا نرسل طلب الحفظ بأنفسنا): الصفحة تتحقق
+    /// (validateForm) ثم ترسل LessonForm إلى /Teacher/Lessons/SaveLastLessonPlan مع __RequestVerificationToken
+    /// فتنتقل. الرفض يظهر برسالة الصفحة showMessage(2, …). النجاح = انتقال الصفحة من MultiLessonDetailsNew.
+    func savePrep() async throws -> (ok: Bool, message: String) {
+        let started = try await js("""
         if (!window.__jdwMsgHook && typeof window.showMessage === 'function') {
           const orig = window.showMessage;
           window.showMessage = function (t, m) { window.__jdwMsg = {t: String(t), m: String(m || '')}; return orig.apply(this, arguments); };
           window.__jdwMsgHook = true;
         }
         window.__jdwMsg = null;
-        const b = jQuery('\(finish ? ".submit-form-btn" : ".submit-form-draft")').first();
+        const b = jQuery('.submit-form-btn').first();
         if (!b.length) return 'none';
         setTimeout(() => b.trigger('click'), 0);
         return 'ok';
         """)
-        for _ in 0..<120 {
+        if started != "ok" { return (false, "لم أجد زر «حفظ و إنهاء»") }
+        for _ in 0..<160 {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if let p = webView.url?.path.lowercased(), !p.contains("multilessondetailsnew") {
+                var k = 0
+                while webView.isLoading && k < 80 {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    k += 1
+                }
                 note("إعداد الدرس: انتقلت الصفحة بعد الحفظ إلى \(webView.url?.path ?? "")")
                 return (isOnSchoolSite, isOnSchoolSite ? "تم حفظ إعداد الدرس" : "انتهت جلسة مدرستي")
             }
@@ -873,11 +983,23 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             let t = (o["t"] as? String) ?? ""
             let m = (o["m"] as? String) ?? ""
             note("إعداد الدرس: رسالة الصفحة \(t): \(m)")
-            // في finish ترسل الصفحة النموذج بعد التحقق، فرسالة النجاح لا تظهر إلا بعد الانتقال.
-            if t == "1" && !finish { return (true, m.isEmpty ? "حُفظ التحضير مسودة" : m) }
+            // رسالة «تم إضافة الإثراء» وأمثالها نوعها ١؛ نجاح الحفظ نفسه يُعرف بانتقال الصفحة.
             if t != "1" { return (false, m.isEmpty ? "لم يُحفظ" : m) }
         }
         return (false, "لم تؤكد مدرستي الحفظ؛ راجع الصفحة")
+    }
+
+    /// تحضير حصة من خطة الأسبوع كاملًا: صفحة الإعداد ← الدرس المقترح ← إثراء ← «حفظ و إنهاء».
+    /// يُستدعى فقط بعد تأكيد المعلم.
+    func prepareCard(_ c: PrepCard) async throws {
+        guard c.state == "new", let d = c.data, let chain = c.chain else {
+            throw MadrasatiError.failed("لا يوجد درس مقترح لهذه الحصة")
+        }
+        try await openForm(data: d)
+        try await applyChain(chain)
+        _ = try await addEnrichment()
+        let r = try await savePrep()
+        if !r.ok { throw MadrasatiError.failed(r.message) }
     }
 
     // MARK: - Page inspector (قراءة فقط)

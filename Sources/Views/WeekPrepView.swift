@@ -1,0 +1,232 @@
+import SwiftUI
+
+/// تحضير الأسبوع في مدرستي (من نافذة مدرستي): حصص الأسبوع من الجدول الأسبوعي للمعلم مع الدرس المقترح لكل حصة
+/// بانتظار الإعداد، ثم بعد تأكيد المعلم تُحضَّر المحددة واحدة واحدة (الدرس + إثراء + «حفظ و إنهاء»).
+struct WeekPrepView: View {
+    @ObservedObject private var m = Madrasati.shared
+    @State private var sunday: Date = WeekPrepView.defaultSunday()
+    @State private var cards: [Madrasati.PrepCard] = []
+    @State private var selected: Set<String> = []
+    @State private var results: [String: String?] = [:]
+    @State private var loading = false
+    @State private var running = false
+    @State private var progress = 0
+    @State private var total = 0
+    @State private var confirm = false
+    @State private var message: String?
+
+    /// الأسبوع الحالي، أو القادم إن كان اليوم الجمعة أو السبت.
+    static func defaultSunday() -> Date {
+        let today = Date()
+        let sun = Madrasati.sunday(of: today)
+        return Weekdays.weekday(of: today) >= 5 ? (Weekdays.calendar.date(byAdding: .day, value: 7, to: sun) ?? sun) : sun
+    }
+
+    private var weekInfo: (week: Int, total: Int)? { Madrasati.studyWeek(of: sunday) }
+
+    private var ready: [Madrasati.PrepCard] {
+        cards.filter { $0.state == "new" && $0.chain != nil && selected.contains($0.id) && results[$0.id] == nil }
+    }
+
+    var body: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                weekBar
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+                ScrollView {
+                    VStack(spacing: 10) {
+                        if loading {
+                            ProgressView().padding(.vertical, 30)
+                        } else if cards.isEmpty {
+                            Text("لا توجد حصص في هذا الأسبوع")
+                                .font(.system(.headline, design: .rounded))
+                                .foregroundColor(Theme.muted)
+                                .padding(.vertical, 30)
+                        }
+                        ForEach(cards) { c in row(c) }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 100)
+                }
+            }
+
+            VStack {
+                Spacer()
+                Button { confirm = true } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.seal.fill")
+                        Text("تحضير \(Fmt.n(ready.count)) حصة")
+                    }
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.deepBrown))
+                }
+                .buttonStyle(.plain)
+                .disabled(ready.isEmpty || running || loading)
+                .opacity(ready.isEmpty ? 0.5 : 1)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+
+            if running {
+                Color.black.opacity(0.35).ignoresSafeArea()
+                VStack(spacing: 14) {
+                    Text("تحضير \(Fmt.n(min(progress + 1, total))) / \(Fmt.n(total))")
+                        .font(.system(.headline, design: .rounded))
+                        .foregroundColor(Theme.fg)
+                    ProgressView(value: Double(progress), total: Double(max(total, 1)))
+                        .tint(Theme.deepBrown)
+                }
+                .padding(24)
+                .frame(maxWidth: 300)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.surface))
+            }
+
+            if confirm {
+                ConfirmPopup(title: "تحضير \(Fmt.n(ready.count)) حصة في مدرستي؟\nيُضاف إثراء لكل حصة ثم «حفظ و إنهاء»",
+                             icon: "checkmark",
+                             onYes: { Task { await run() } },
+                             onDismissed: { confirm = false })
+                    .zIndex(3)
+            }
+            if let t = message {
+                MessagePopup(text: t) { message = nil }
+                    .zIndex(4)
+            }
+        }
+        .task(id: sunday) { await load() }
+    }
+
+    private var weekBar: some View {
+        HStack(spacing: 10) {
+            iconButton("chevron.right", "الأسبوع السابق") { shift(-7) }
+            VStack(spacing: 2) {
+                Text(weekInfo.map { "الأسبوع \(Fmt.n($0.week))" } ?? "خارج أسابيع الدراسة")
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundColor(Theme.fg)
+                Text(SchoolCalendar.weekTitle(for: sunday).sub)
+                    .font(.caption)
+                    .foregroundColor(Theme.muted)
+            }
+            .frame(maxWidth: .infinity)
+            iconButton("chevron.left", "الأسبوع التالي") { shift(7) }
+        }
+    }
+
+    private func iconButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(Theme.fg)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Theme.surface2))
+        }
+        .buttonStyle(.plain)
+        .disabled(running || loading)
+        .accessibilityLabel(label)
+    }
+
+    private func row(_ c: Madrasati.PrepCard) -> some View {
+        let isNew = c.state == "new" && c.chain != nil
+        let on = selected.contains(c.id)
+        let result = results[c.id]
+        return Button {
+            guard isNew, result == nil else { return }
+            if on { selected.remove(c.id) } else { selected.insert(c.id) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(Weekdays.names[min(max(c.day, 0), 6)]) · الحصة \(Fmt.n(c.slot)) · \(c.className)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(Theme.fg)
+                    if let l = c.lesson, isNew {
+                        Text(((c.path ?? []) + [l]).joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundColor(Theme.fg)
+                            .lineLimit(2)
+                    }
+                    Text(status(c, result))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(statusColor(c, result))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: icon(c, result, on))
+                    .font(.system(size: 22))
+                    .foregroundColor(statusColor(c, result))
+            }
+            .padding(14)
+            .card()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func status(_ c: Madrasati.PrepCard, _ r: String??) -> String {
+        if let r = r { return r ?? "تم التحضير" }
+        switch c.state {
+        case "prepared": return "مُعدّة"
+        case "closed": return "مضى وقتها"
+        default: return c.chain == nil ? "لا يوجد درس مقترح" : "بانتظار الإعداد"
+        }
+    }
+
+    private func statusColor(_ c: Madrasati.PrepCard, _ r: String??) -> Color {
+        if let r = r { return r == nil ? Theme.green : .red }
+        switch c.state {
+        case "prepared": return Theme.green
+        case "new": return c.chain == nil ? Theme.muted : Theme.deepBrown
+        default: return Theme.muted
+        }
+    }
+
+    private func icon(_ c: Madrasati.PrepCard, _ r: String??, _ on: Bool) -> String {
+        if let r = r { return r == nil ? "checkmark.circle.fill" : "exclamationmark.circle.fill" }
+        switch c.state {
+        case "prepared": return "checkmark.circle.fill"
+        case "new": return c.chain == nil ? "minus.circle" : (on ? "checkmark.square.fill" : "square")
+        default: return "clock"
+        }
+    }
+
+    private func shift(_ days: Int) {
+        sunday = Weekdays.calendar.date(byAdding: .day, value: days, to: sunday) ?? sunday
+    }
+
+    private func load() async {
+        loading = true
+        defer { loading = false }
+        results = [:]
+        do {
+            cards = try await m.planWeek(of: sunday)
+            selected = Set(cards.filter { $0.state == "new" && $0.chain != nil }.map(\.id))
+        } catch {
+            cards = []
+            message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func run() async {
+        let list = ready
+        total = list.count
+        progress = 0
+        running = true
+        var done = 0
+        for c in list {
+            do {
+                try await m.prepareCard(c)
+                results[c.id] = .some(nil)
+                done += 1
+            } catch MadrasatiError.notLoggedIn {
+                results[c.id] = .some("انتهت جلسة مدرستي")
+                break
+            } catch {
+                results[c.id] = .some((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            }
+            progress += 1
+        }
+        running = false
+        message = "تم تحضير \(Fmt.n(done)) من \(Fmt.n(list.count))"
+    }
+}

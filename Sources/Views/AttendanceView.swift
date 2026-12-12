@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// نافذة مدرستي (زر الشعار في صفحة اليوم): الدخول ومزامنة الجدول فقط.
+/// نافذة مدرستي (زر الشعار في صفحة اليوم): الدخول ومزامنة الجدول وتحضير الأسبوع.
 struct AttendanceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var m = Madrasati.shared
@@ -8,7 +8,7 @@ struct AttendanceSheet: View {
     @State private var weekToImport: [Madrasati.WeekLesson]?
     @State private var message: String?
 
-    enum Screen: Equatable { case home, login, diagnostics }
+    enum Screen: Equatable { case home, login, diagnostics, weekPrep }
 
     var body: some View {
         ZStack {
@@ -25,6 +25,7 @@ struct AttendanceSheet: View {
                 case .home: home
                 case .login: MadrasatiLoginView()
                 case .diagnostics: MadrasatiDiagnostics()
+                case .weekPrep: WeekPrepView()
                 }
             }
 
@@ -55,6 +56,7 @@ struct AttendanceSheet: View {
         switch screen {
         case .home, .login: return "مدرستي"
         case .diagnostics: return "ردود مدرستي"
+        case .weekPrep: return "تحضير الأسبوع"
         }
     }
 
@@ -80,6 +82,19 @@ struct AttendanceSheet: View {
                                  status: m.lastSync.map { "تمت المزامنة " + Self.syncDate($0) } ?? "لم تتم المزامنة",
                                  ok: m.lastSync != nil) { syncWeek() }
                 }
+                Button { screen = .weekPrep } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill").font(.system(size: 20, weight: .semibold))
+                        Text("تحضير الأسبوع").font(.system(.headline, design: .rounded))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.deepBrown))
+                }
+                .buttonStyle(.plain)
+                .disabled(m.busy || m.loggedIn != true)
+                .opacity(m.loggedIn == true ? 1 : 0.5)
                 if m.busy {
                     ProgressView().padding(.vertical, 12)
                 }
@@ -675,7 +690,7 @@ struct ImportWeekPopup: View {
 }
 
 /// تحضير الدرس: صفحة «إعداد الدرس» في مدرستي ظاهرة (من الجدول الأسبوعي للمعلم)، وزر «الاختيار الذكي»
-/// يختار درس الأسبوع فيها، وزر الحفظ يضغط زر الصفحة نفسه بعد تأكيد المعلم.
+/// يختار درس الأسبوع فيها، وزر الحفظ (بعد تأكيد المعلم) يضيف إثراءً إن لم يوجد تكليف ثم يضغط «حفظ و إنهاء».
 struct LessonPrep: View {
     let lesson: MLesson
     @ObservedObject private var m = Madrasati.shared
@@ -687,14 +702,8 @@ struct LessonPrep: View {
     @State private var saving = false
     @State private var confirm: Madrasati.PrepStatus?
 
-    private var lessonDate: Date { Madrasati.lessonDate(lesson) ?? Date() }
-
-    /// رقم أسبوع الحصة وعدد أسابيع فصلها من التقويم الدراسي.
     private var weekInfo: (week: Int, total: Int)? {
-        let d = lessonDate
-        guard let w = SchoolCalendar.week(on: d),
-              let s = SchoolCalendar.semester(on: d) ?? SchoolCalendar.currentOrNextSemester(d) else { return nil }
-        return (w.number, SchoolCalendar.totalWeeks(in: s))
+        Madrasati.studyWeek(of: Madrasati.lessonDate(lesson) ?? Date())
     }
 
     private var isForm: Bool { state == .form }
@@ -738,8 +747,8 @@ struct LessonPrep: View {
                             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.deepBrown))
                         }
                         .buttonStyle(.plain)
-                        .disabled(picking || saving || weekInfo == nil)
-                        .opacity(weekInfo == nil ? 0.5 : 1)
+                        .disabled(picking || saving || m.plannedPick?.chain == nil)
+                        .opacity(m.plannedPick?.chain == nil ? 0.5 : 1)
                         .accessibilityLabel("الاختيار الذكي")
 
                         Button { Task { await askSave() } } label: {
@@ -760,9 +769,9 @@ struct LessonPrep: View {
                 }
             }
             if let st = confirm {
-                ConfirmPopup(title: st.canFinish ? "حفظ إعداد الدرس في مدرستي؟" : "حفظ الدرس مسودة في مدرستي؟\nالحفظ النهائي يحتاج إثراءً أو واجبًا أو اختبارًا أو نشاطًا",
+                ConfirmPopup(title: st.needsEnrichment ? "حفظ إعداد الدرس في مدرستي؟\nيُضاف إثراء تلقائيًا" : "حفظ إعداد الدرس في مدرستي؟",
                              icon: "checkmark",
-                             onYes: { Task { await save(finish: st.canFinish) } },
+                             onYes: { Task { await save(addEnrichment: st.needsEnrichment) } },
                              onDismissed: { confirm = nil })
                     .zIndex(3)
             }
@@ -783,17 +792,12 @@ struct LessonPrep: View {
     }
 
     private func pick() async {
-        guard let w = weekInfo else { message = "الحصة خارج أسابيع الدراسة"; return }
         picking = true
         defer { picking = false }
         do {
-            let r = try await m.smartSelect(week: w.week, totalWeeks: w.total)
-            if r.ok {
-                let path = r.path.isEmpty ? "" : r.path.joined(separator: " · ") + "\n"
-                message = "\(path)\(r.lesson)\nالدرس \(Fmt.n(r.index + 1)) من \(Fmt.n(r.total))"
-            } else {
-                message = r.reason.isEmpty ? "لم أستطع الاختيار في هذه الصفحة" : r.reason
-            }
+            let r = try await m.smartSelect()
+            let path = r.path.isEmpty ? "" : r.path.joined(separator: " · ") + "\n"
+            message = "\(path)\(r.lesson)\nالدرس \(Fmt.n(r.index + 1)) من \(Fmt.n(r.total))"
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -809,13 +813,14 @@ struct LessonPrep: View {
         }
     }
 
-    private func save(finish: Bool) async {
+    private func save(addEnrichment: Bool) async {
         saving = true
         defer { saving = false }
         do {
-            let r = try await m.savePrep(finish: finish)
+            if addEnrichment { _ = try await m.addEnrichment() }
+            let r = try await m.savePrep()
             message = r.message
-            if r.ok && finish { state = try await m.openPrep(lesson) }
+            if r.ok { state = try await m.openPrep(lesson) }
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
