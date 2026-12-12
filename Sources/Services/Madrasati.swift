@@ -292,7 +292,16 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             webView.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { result in
                 switch result {
                 case .success(let v): c.resume(returning: (v as? String) ?? "")
-                case .failure(let e): c.resume(throwing: e)
+                case .failure(let e):
+                    // رسالة WebKit العامة («حدث استثناء في JavaScript») تخفي السبب؛ نأخذ نص الاستثناء نفسه.
+                    let info = (e as NSError).userInfo
+                    if let msg = info["WKJavaScriptExceptionMessage"] as? String, !msg.isEmpty {
+                        let clean = msg.replacingOccurrences(of: "Error: ", with: "")
+                        self.note("JavaScript: \(msg)")
+                        c.resume(throwing: MadrasatiError.failed(clean))
+                    } else {
+                        c.resume(throwing: e)
+                    }
                 }
             }
         }
