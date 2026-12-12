@@ -272,7 +272,7 @@ struct SettingsView: View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 16, weight: .semibold))
             .foregroundColor(Theme.muted)
-            .frame(width: 30, height: 30)
+            .frame(width: 36, height: 30)   // بعرض زر الزائد في عنوان القسم ليقعا على خط واحد
             .accessibilityLabel("اسحب للترتيب")
     }
 
