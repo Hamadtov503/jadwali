@@ -212,7 +212,13 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     /// يتحقق من الدخول بفتح الصفحة الرئيسية للمعلم: إن تحوّلت إلى صفحة الدخول فالجلسة منتهية.
+    /// فحص واحد في كل مرة، ولا فحص أثناء مزامنة أو تحضير (يلغي تحميلهما: «أُلغي التحميل»).
+    private var checking = false
+
     func checkLogin() async {
+        guard !checking, !busy else { return }
+        checking = true
+        defer { checking = false }
         let url = schoolIdEnc.flatMap { URL(string: "https://schools.madrasati.sa/SchoolManagment/Actions/Teacher/\($0)") }
             ?? URL(string: "https://schools.madrasati.sa/Dashboards/Schools")!
         do {
@@ -282,11 +288,25 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     /// دخل المعلم بنفسه في نافذة الدخول (تنقّل ليس من التطبيق): نتحقق من الجلسة، فإن صارت قائمة
     /// تصبح loggedIn = true، وتبدأ نافذة مدرستي مزامنة الجدول تلقائيًا.
+    /// لا يُعدّ دخولًا إلا بدليل واضح من داخل الحساب (رابط تغيير الدور أو الخروج)، لا من الصفحة العامة (/) ولا من
+    /// صفحة تحويل عابرة؛ وإلا أُغلقت نافذة الدخول قبل أن يسجّل المعلم.
     private func noteUserNavigation() {
-        guard navWaiter == nil, isOnSchoolSite, loggedIn != true else { return }
+        guard navWaiter == nil, !checking, isOnSchoolSite, loggedIn != true else { return }
         Task { @MainActor in
-            if await self.sessionActive() { self.loggedIn = true }
+            if await self.clearlyInside() { self.loggedIn = true }
         }
+    }
+
+    private func clearlyInside() async -> Bool {
+        let path = webView.url?.path ?? ""
+        guard isOnSchoolSite, !path.isEmpty, path != "/" else { return false }
+        let r = (try? await js("""
+        const has = s => { try { return !!document.querySelector(s); } catch (e) { return false; } };
+        if (has('input[type=password]')) return 'no';
+        return (has('a[href*="ChangeUserType"]') || has('a[href*="logoff" i]') || has('a[href*="logout" i]')
+          || has('a[href*="signout" i]')) ? 'yes' : 'no';
+        """)) ?? "no"
+        return r == "yes"
     }
 
     // MARK: - JavaScript

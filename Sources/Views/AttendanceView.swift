@@ -15,7 +15,7 @@ struct AttendanceSheet: View {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
                 SheetTopBar(title: title,
-                            back: screen == .home ? nil : { screen = .home; Task { await m.checkLogin() } },
+                            back: screen == .home ? nil : { screen = .home },
                             close: { dismiss() },
                             info: screen == .home ? { screen = .diagnostics } : nil)
                     .padding(.horizontal, 16)
