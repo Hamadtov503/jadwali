@@ -674,21 +674,30 @@ struct ImportWeekPopup: View {
     }
 }
 
-/// تحضير الدرس: صفحة إدارة الحصة في مدرستي ظاهرة، وزر «الاختيار الذكي» يختار درس الأسبوع فيها.
-/// لا يحفظ التطبيق شيئًا؛ المعلم يراجع ويضغط «حفظ» في الصفحة نفسها.
+/// تحضير الدرس: صفحة «إعداد الدرس» في مدرستي ظاهرة (من الجدول الأسبوعي للمعلم)، وزر «الاختيار الذكي»
+/// يختار درس الأسبوع فيها، وزر الحفظ يضغط زر الصفحة نفسه بعد تأكيد المعلم.
 struct LessonPrep: View {
     let lesson: MLesson
     @ObservedObject private var m = Madrasati.shared
     @State private var loading = true
+    @State private var state: Madrasati.PrepState?
     @State private var error: String?
     @State private var message: String?
     @State private var picking = false
+    @State private var saving = false
+    @State private var confirm: Madrasati.PrepStatus?
 
+    private var lessonDate: Date { Madrasati.lessonDate(lesson) ?? Date() }
+
+    /// رقم أسبوع الحصة وعدد أسابيع فصلها من التقويم الدراسي.
     private var weekInfo: (week: Int, total: Int)? {
-        let today = Date()
-        guard let s = SchoolCalendar.currentOrNextSemester(today), let w = SchoolCalendar.week(on: today) else { return nil }
+        let d = lessonDate
+        guard let w = SchoolCalendar.week(on: d),
+              let s = SchoolCalendar.semester(on: d) ?? SchoolCalendar.currentOrNextSemester(d) else { return nil }
         return (w.number, SchoolCalendar.totalWeeks(in: s))
     }
+
+    private var isForm: Bool { state == .form }
 
     var body: some View {
         ZStack {
@@ -696,36 +705,70 @@ struct LessonPrep: View {
                 MadrasatiWebView()
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     .padding(.horizontal, 8)
-                Color.clear.frame(height: 90)
+                Color.clear.frame(height: isForm ? 90 : 0)
             }
             if loading {
                 ProgressView()
-            }
-            VStack {
-                Spacer()
-                HStack(spacing: 12) {
-                    Button { Task { await pick() } } label: {
-                        HStack(spacing: 8) {
-                            if picking { ProgressView().tint(.white) } else { Image(systemName: "wand.and.stars") }
-                            Text(weekInfo.map { "الاختيار الذكي · الأسبوع \(Fmt.n($0.week))" } ?? "الاختيار الذكي")
-                        }
+            } else if case .unavailable(let why)? = state {
+                VStack {
+                    Spacer()
+                    Text(why)
                         .font(.system(.headline, design: .rounded))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.deepBrown))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(loading || picking || weekInfo == nil)
-                    .opacity(loading || weekInfo == nil ? 0.5 : 1)
-                    .accessibilityLabel("الاختيار الذكي")
+                        .foregroundColor(Theme.muted)
+                        .multilineTextAlignment(.center)
+                        .padding(24)
+                    Spacer()
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity)
+                .background(Theme.bg)
+            }
+            if isForm {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 12) {
+                        Button { Task { await pick() } } label: {
+                            HStack(spacing: 8) {
+                                if picking { ProgressView().tint(.white) } else { Image(systemName: "wand.and.stars") }
+                                Text(weekInfo.map { "الاختيار الذكي · الأسبوع \(Fmt.n($0.week))" } ?? "الاختيار الذكي")
+                            }
+                            .font(.system(.headline, design: .rounded))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 56)
+                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.deepBrown))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(picking || saving || weekInfo == nil)
+                        .opacity(weekInfo == nil ? 0.5 : 1)
+                        .accessibilityLabel("الاختيار الذكي")
+
+                        Button { Task { await askSave() } } label: {
+                            Group {
+                                if saving { ProgressView().tint(.white) } else { Image(systemName: "checkmark") }
+                            }
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 56, height: 56)
+                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.deepBrown))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(picking || saving)
+                        .accessibilityLabel("حفظ إعداد الدرس")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+            }
+            if let st = confirm {
+                ConfirmPopup(title: st.canFinish ? "حفظ إعداد الدرس في مدرستي؟" : "حفظ الدرس مسودة في مدرستي؟\nالحفظ النهائي يحتاج إثراءً أو واجبًا أو اختبارًا أو نشاطًا",
+                             icon: "checkmark",
+                             onYes: { Task { await save(finish: st.canFinish) } },
+                             onDismissed: { confirm = nil })
+                    .zIndex(3)
             }
             if let msg = message ?? error {
                 MessagePopup(text: msg) { message = nil; error = nil }
-                    .zIndex(3)
+                    .zIndex(4)
             }
         }
         .task { await open() }
@@ -733,24 +776,46 @@ struct LessonPrep: View {
 
     private func open() async {
         loading = true
-        do { try await m.openPrep(lesson) } catch {
+        do { state = try await m.openPrep(lesson) } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
         loading = false
     }
 
     private func pick() async {
-        guard let w = weekInfo else { message = "اليوم خارج أسابيع الدراسة"; return }
+        guard let w = weekInfo else { message = "الحصة خارج أسابيع الدراسة"; return }
         picking = true
         defer { picking = false }
         do {
             let r = try await m.smartSelect(week: w.week, totalWeeks: w.total)
             if r.ok {
-                let unit = r.unit.isEmpty ? "" : "\(r.unit)\n"
-                message = "\(unit)\(r.lesson)\nالدرس \(Fmt.n(r.index + 1)) من \(Fmt.n(r.total))"
+                let path = r.path.isEmpty ? "" : r.path.joined(separator: " · ") + "\n"
+                message = "\(path)\(r.lesson)\nالدرس \(Fmt.n(r.index + 1)) من \(Fmt.n(r.total))"
             } else {
                 message = r.reason.isEmpty ? "لم أستطع الاختيار في هذه الصفحة" : r.reason
             }
+        } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func askSave() async {
+        do {
+            let st = try await m.prepStatus()
+            if st.lessons == 0 { message = "اختر الدرس أولًا"; return }
+            confirm = st
+        } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func save(finish: Bool) async {
+        saving = true
+        defer { saving = false }
+        do {
+            let r = try await m.savePrep(finish: finish)
+            message = r.message
+            if r.ok && finish { state = try await m.openPrep(lesson) }
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
