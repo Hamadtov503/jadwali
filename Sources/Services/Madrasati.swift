@@ -845,7 +845,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             throw MadrasatiError.noSchool
         }
         // الصفحة مفتوحة من قبل (التنقل بين الأسابيع): لا نعيد تحميلها، فالطلب نفسه يحدد الأسبوع.
-        if webView.url?.absoluteString != url.absoluteString || !(try await isTeacherRole()) {
+        var ready = webView.url?.absoluteString == url.absoluteString
+        if ready { ready = try await isTeacherRole() }
+        if !ready {
             try await load(url)
             if !(try await isTeacherRole()) {
                 try await switchToTeacher(schoolId: sid)
