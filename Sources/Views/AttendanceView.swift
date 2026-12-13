@@ -387,7 +387,7 @@ struct MadrasatiDiagnostics: View {
     }
 }
 
-/// شاشة تحضير حصة: الكل حاضر، والضغط على «غائب» أو «متأخر» لكل طالب.
+/// شاشة تحضير حصة: الكل حاضر، والضغط على «غائب» لكل طالب (بدون عذر). لا «متأخر»: المعلم لا يحتاجه.
 struct LectureAttendance: View {
     let lesson: MLesson
     var onSaved: () -> Void = {}
@@ -419,7 +419,7 @@ struct LectureAttendance: View {
                     ScrollView {
                         VStack(spacing: 8) {
                             ForEach(info.students) { s in
-                                studentRow(s, hasLate: info.hasLate)
+                                studentRow(s)
                             }
                         }
                         .padding(.horizontal, 16)
@@ -488,12 +488,10 @@ struct LectureAttendance: View {
 
     private func counts(_ info: Madrasati.PageInfo) -> some View {
         let absent = marks.values.filter { $0 == .absent }.count
-        let late = marks.values.filter { $0 == .late }.count
-        let present = info.students.count - absent - late
+        let present = info.students.count - absent
         return HStack(spacing: 10) {
             stat(present, "حاضر", Theme.green)
             stat(absent, "غائب", .red)
-            stat(late, "متأخر", Theme.orange)
         }
     }
 
@@ -507,7 +505,7 @@ struct LectureAttendance: View {
         .card()
     }
 
-    private func studentRow(_ s: MStudent, hasLate: Bool) -> some View {
+    private func studentRow(_ s: MStudent) -> some View {
         let mark = marks[s.index] ?? .present
         return HStack(spacing: 10) {
             Text(s.name)
@@ -519,17 +517,12 @@ struct LectureAttendance: View {
             markButton(icon: "xmark", label: "غائب", color: .red, on: mark == .absent) {
                 marks[s.index] = mark == .absent ? nil : .absent
             }
-            if hasLate {
-                markButton(icon: "clock.fill", label: "متأخر", color: Theme.orange, on: mark == .late) {
-                    marks[s.index] = mark == .late ? nil : .late
-                }
-            }
         }
         .padding(.leading, 14)
         .padding(.trailing, 8)
         .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-            .fill(mark == .absent ? Color.red.opacity(0.12) : (mark == .late ? SubjectColor.orange.soft : Theme.surface)))
+            .fill(mark == .absent ? Color.red.opacity(0.12) : Theme.surface))
     }
 
     private func markButton(icon: String, label: String, color: Color, on: Bool, _ action: @escaping () -> Void) -> some View {

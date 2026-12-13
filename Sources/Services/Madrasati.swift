@@ -88,12 +88,13 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var schoolIdEnc: String?
         var lessonTrees: [String: [TreeLesson]]? = nil
         var treesDate: Date? = nil
+        var courseNames: [String: String]? = nil
     }
 
     override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()   // الجلسة محفوظة بين مرات التشغيل
-        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800), configuration: config)
+        webView = QuietWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800), configuration: config)
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("madrasati.json")
@@ -107,12 +108,14 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             schoolIdEnc = s.schoolIdEnc
             lessonTrees = s.lessonTrees ?? [:]
             treesDate = s.treesDate
+            courseNameCache = s.courseNames ?? [:]
         }
     }
 
     private func save() {
         let s = Saved(lessons: lessons, lessonsDate: lessonsDate, schoolIdEnc: schoolIdEnc,
-                      lessonTrees: lessonTrees, treesDate: treesDate)
+                      lessonTrees: lessonTrees, treesDate: treesDate,
+                      courseNames: courseNameCache)
         guard let data = try? JSONEncoder().encode(s) else { return }
         try? data.write(to: fileURL, options: .atomic)
         var url = fileURL
@@ -361,6 +364,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     /// حصة من جدول مدرستي الأسبوعي، للاستيراد إلى جدول المعلم.
+    /// أسماء المقررات المعروفة (رقم المادة ← الاسم)، محفوظة في madrasati.json.
+    private var courseNameCache: [String: String] = [:]
+
     /// أسماء المقررات برقم المادة من بطاقات الجدول الأسبوعي (عنوان البطاقة h2، ورقم المادة من data-subject-id
     /// أو من رابط ManageLecture). قراءة فقط.
     private func courseNames() async throws -> [String: String] {
@@ -408,14 +414,20 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             try await openTimetable()
             var out: [WeekLesson] = []
             var subjectIds: [String] = []
-            for d in days.sorted() {
-                let base = Weekdays.date(of: d)
-                var rows: [[String: Any]] = []
-                for shift in [0, 7, -7] {
-                    guard let date = Weekdays.calendar.date(byAdding: .day, value: shift, to: base) else { continue }
-                    let r = try await getCal(date)
-                    if !r.vacation { rows = r.rows; break }
-                }
+            // الأيام كلها معًا؛ اليوم الذي يكون إجازة يُطلب من الأسبوع القادم ثم السابق (دفعة لكل منهما).
+            let sorted = days.sorted()
+            var rowsOf: [Int: [[String: Any]]] = [:]
+            var pending = sorted
+            for shift in [0, 7, -7] where !pending.isEmpty {
+                let dates = pending.compactMap { Weekdays.calendar.date(byAdding: .day, value: shift, to: Weekdays.date(of: $0)) }
+                guard dates.count == pending.count else { break }
+                let res = try await getCalMany(dates)
+                var still: [Int] = []
+                for (d, r) in zip(pending, res) { if r.vacation { still.append(d) } else { rowsOf[d] = r.rows } }
+                pending = still
+            }
+            for d in sorted {
+                let rows = rowsOf[d] ?? []
                 var seen = Set<Int>()
                 for row in rows {
                     // حصص الانتظار والتقديم كمعلم بديل ليست من الجدول الثابت.
@@ -432,7 +444,13 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             }
             // SubjectName في GetCal عنوان مسار الدرس («Integrated Learning: …»)، واسم المقرر («اللغة الإنجليزية»)
             // في بطاقات الجدول الأسبوعي، فنأخذه منها برقم المادة.
-            let names = (try? await courseNames()) ?? [:]
+            // الأسماء محفوظة؛ لا نفتح الجدول الأسبوعي إلا لمادة جديدة.
+            if subjectIds.contains(where: { !$0.isEmpty && courseNameCache[$0] == nil }),
+               let fresh = try? await courseNames(), !fresh.isEmpty {
+                courseNameCache.merge(fresh) { _, new in new }
+                save()
+            }
+            let names = courseNameCache
             if !names.isEmpty {
                 out = zip(out, subjectIds).map { l, id in
                     guard let n = names[id], !n.isEmpty else { return l }
@@ -505,6 +523,39 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// GetCal ليوم واحد: Date يحدد الأسبوع (من الأحد إلى السبت)، و index يوم الأسبوع فيه
     /// (٠ الأحد … ٦ السبت) كما في تبويبات الأيام في الصفحة (getdata(0..6)).
     /// الصفحة نفسها لا ترسل رمز الحماية مع هذا الطلب.
+    /// GetCal لعدة أيام معًا (الطلبات متوازية داخل الصفحة) بدل يوم بعد يوم.
+    private func getCalMany(_ dates: [Date]) async throws -> [(vacation: Bool, rows: [[String: Any]])] {
+        if dates.isEmpty { return [] }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "MM/dd/yyyy"
+        let items = dates.map { "[\(jsString(f.string(from: $0) + " 08:00:00")), '\(Weekdays.weekday(of: $0))']" }
+            .joined(separator: ",")
+        let raw = try await js("""
+        const sidEl = document.querySelector('#_hndSchoolId');
+        const sid = sidEl ? sidEl.value : '';
+        const linkEl = document.querySelector('#_hndlink');
+        const url = (linkEl && linkEl.value) || '/Teacher/TimeTable/GetCal';
+        const out = await Promise.all([\(items)].map(async ([d, i]) => {
+          const body = new URLSearchParams();
+          body.append('Date', d); body.append('index', i); body.append('SchoolId', sid);
+          const r = await fetch(url, {
+            method: 'POST', credentials: 'include',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'},
+            body: body.toString()
+          });
+          return JSON.stringify({status: r.status, sid: sid, text: await r.text()});
+        }));
+        return JSON.stringify(out);
+        """)
+        guard let list = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String], list.count == dates.count else {
+            throw MadrasatiError.failed("رد غير متوقع من مدرستي.")
+        }
+        note("GetCal لـ\(dates.count) أيام معًا")
+        return try list.map { try parseGetCal($0) }
+    }
+
     private func getCal(_ date: Date) async throws -> (vacation: Bool, rows: [[String: Any]]) {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
