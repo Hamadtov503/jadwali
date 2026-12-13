@@ -128,7 +128,8 @@ struct SchoolSettings: Codable, Equatable {
         hasBreak = try c.decodeIfPresent(Bool.self, forKey: .hasBreak) ?? d.hasBreak
         breakAfter = try c.decodeIfPresent(Int.self, forKey: .breakAfter) ?? d.breakAfter
         breakLength = try c.decodeIfPresent(Int.self, forKey: .breakLength) ?? d.breakLength
-        schoolDays = try c.decodeIfPresent([Int].self, forKey: .schoolDays) ?? d.schoolDays
+        // أيام الدراسة ثابتة: الأحد إلى الخميس (الجمعة والسبت إجازة)، ولا تُغيَّر من الإعدادات.
+        schoolDays = d.schoolDays
         subjects = try c.decodeIfPresent([String].self, forKey: .subjects) ?? []
         classes = try c.decodeIfPresent([SchoolClass].self, forKey: .classes) ?? []
         dayPeriods = try c.decodeIfPresent([String: Int].self, forKey: .dayPeriods) ?? [:]

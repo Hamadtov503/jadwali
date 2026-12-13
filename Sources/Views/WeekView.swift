@@ -65,35 +65,20 @@ struct WeekView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 10)
                     ZStack {
+                    // مربع اليوم الحالي قسمان: قبل الفسحة وبعدها، فلا يقطع سطر الفسحة.
+                    let cut = store.settings.breakSlot() != nil ? min(store.settings.breakAfter, slots.count) : slots.count
                     VStack(spacing: spacing) {
-                        headerRow(days: days, today: today, side: side)
-
-                        ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
-                            HStack(spacing: spacing) {
-                                periodLabel(i + 1, slot)
-                                ForEach(days, id: \.self) { d in
-                                    cell(day: d, period: i + 1, w: side, h: side,
-                                         isNow: d == today && slot.start <= now && now < slot.end)
-                                        .opacity(isHoliday(d) ? 0.4 : 1)
-                                }
-                            }
-                            if let b = store.settings.breakSlot(), i + 1 == store.settings.breakAfter {
-                                breakRow(b)
-                            }
+                        VStack(spacing: spacing) {
+                            headerRow(days: days, today: today, side: side)
+                            periodRows(Array(slots.enumerated().prefix(cut)), days: days, today: today, now: now, side: side)
                         }
-                    }
-                    .background(alignment: .topLeading) {
-                        if let idx = days.firstIndex(of: today) {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Theme.deepBrown.opacity(0.08))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .stroke(Theme.deepBrown, lineWidth: 2)
-                                )
-                                .frame(width: side + 8)
-                                .frame(maxHeight: .infinity)
-                                .padding(.vertical, -5)
-                                .padding(.leading, labelWidth + spacing + CGFloat(idx) * (side + spacing) - 4)
+                        .background(alignment: .topLeading) { todayBox(days: days, today: today, side: side) }
+                        if let b = store.settings.breakSlot(), cut < slots.count {
+                            breakRow(b)
+                            VStack(spacing: spacing) {
+                                periodRows(Array(slots.enumerated().dropFirst(cut)), days: days, today: today, now: now, side: side)
+                            }
+                            .background(alignment: .topLeading) { todayBox(days: days, today: today, side: side) }
                         }
                     }
                     .padding(12)
@@ -323,6 +308,38 @@ struct WeekView: View {
                 .minimumScaleFactor(0.7)
         }
         .frame(width: labelWidth, alignment: .leading)
+    }
+
+    /// صفوف الحصص (رقم الحصة = الموضع + ١).
+    private func periodRows(_ rows: [(offset: Int, element: SchoolSettings.Slot)], days: [Int], today: Int,
+                            now: Int, side: CGFloat) -> some View {
+        ForEach(rows, id: \.offset) { i, slot in
+            HStack(spacing: spacing) {
+                periodLabel(i + 1, slot)
+                ForEach(days, id: \.self) { d in
+                    cell(day: d, period: i + 1, w: side, h: side,
+                         isNow: d == today && slot.start <= now && now < slot.end)
+                        .opacity(isHoliday(d) ? 0.4 : 1)
+                }
+            }
+        }
+    }
+
+    /// إطار عمود اليوم الحالي خلف مجموعة من الصفوف.
+    @ViewBuilder
+    private func todayBox(days: [Int], today: Int, side: CGFloat) -> some View {
+        if let idx = days.firstIndex(of: today) {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Theme.deepBrown.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Theme.deepBrown, lineWidth: 2)
+                )
+                .frame(width: side + 8)
+                .frame(maxHeight: .infinity)
+                .padding(.vertical, -5)
+                .padding(.leading, labelWidth + spacing + CGFloat(idx) * (side + spacing) - 4)
+        }
     }
 
     private func breakRow(_ b: SchoolSettings.Slot) -> some View {

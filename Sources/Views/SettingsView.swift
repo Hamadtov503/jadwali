@@ -137,15 +137,6 @@ struct SettingsView: View {
                     }
                 }
 
-                Section(header: SectionTitle("أيام الدراسة")) {
-                    ForEach(0..<7, id: \.self) { d in
-                        Toggle(isOn: dayBinding(d)) {
-                            label(Weekdays.names[d], s.schoolDays.contains(d) ? "calendar" : "sun.max.fill",
-                                  s.schoolDays.contains(d) ? Theme.green : SubjectColor.yellow.main)
-                        }
-                    }
-                }
-
                 Section(header: SectionTitle("عدد الحصص في كل يوم")) {
                     ForEach(s.schoolDays, id: \.self) { d in
                         Stepper(value: dayPeriodsBinding(d), in: 1...max(s.periodsPerDay, 1)) {
@@ -415,19 +406,6 @@ struct SettingsView: View {
         )
     }
 
-    private func dayBinding(_ d: Int) -> Binding<Bool> {
-        Binding(
-            get: { s.schoolDays.contains(d) },
-            set: { on in
-                if on {
-                    if !s.schoolDays.contains(d) { s.schoolDays.append(d) }
-                } else {
-                    s.schoolDays.removeAll { $0 == d }
-                }
-                s.schoolDays.sort()
-            }
-        )
-    }
 }
 
 struct ClassDetailView: View {

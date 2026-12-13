@@ -335,6 +335,7 @@ function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !S.settings) S = {items:EXAMPLES, isExample:true, settings:DEFAULT_SETTINGS(), userName:"", role:null};
   S.settings = Object.assign(DEFAULT_SETTINGS(), S.settings);
+  S.settings.schoolDays = [0,1,2,3,4];   // الأحد إلى الخميس دائمًا
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
@@ -573,8 +574,6 @@ function renderSettings() {
       ${slotsOf(st).map(([a, b], i) => `<div class="item"><span class="grow">الحصة ${N(i + 1)}</span><span class="muted">${range(a, b)}</span></div>` +
         (st.hasBreak && i + 1 === st.breakAfter && i + 1 < slotsOf(st).length ? `<div class="item"><span class="grow">الفسحة</span><span class="muted">${range(b, slotsOf(st)[i + 1][0])}</span></div>` : "")).join("")}
     </div></div>
-    <div class="sec"><div class="h">أيام الدراسة</div><div class="chips" style="grid-template-columns:repeat(4,1fr)">
-      ${[0,1,2,3,4,5,6].map(d => `<button class="chip ${st.schoolDays.includes(d) ? "on" : ""}" data-sday="${d}">${DAYS[d]}</button>`).join("")}</div></div>
   </div></div>`;
 }
 const LIMITS = {dayStart:[300,720,5], periodsPerDay:[1,12,1], periodLength:[20,120,5], passing:[0,30,5], breakAfter:[1,11,1], breakLength:[5,60,5]};
@@ -661,7 +660,6 @@ document.addEventListener("click", e => {
     draft[k] = Math.min(hi, Math.max(lo, draft[k] + st * +t.dataset.d)); renderSettings(); return;
   }
   if (t.dataset.season) { switchSeason(draft, t.dataset.season); renderSettings(); return; }
-  if (t.dataset.sday) { const d = +t.dataset.sday, s = draft.schoolDays; draft.schoolDays = s.includes(d) ? s.filter(x => x !== d) : [...s, d]; renderSettings(); return; }
   if (t.dataset.delsubj) { draft.subjects.splice(+t.dataset.delsubj, 1); renderSettings(); return; }
   if (t.dataset.delcls) { draft.classes = draft.classes.filter(c => c.id !== t.dataset.delcls); renderSettings(); return; }
   if (t.dataset.color) {
