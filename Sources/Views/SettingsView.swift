@@ -154,24 +154,16 @@ struct SettingsView: View {
                     }
                 }
 
-                Section(header: SectionTitle("الإشعارات")) {
+                Section(header: SectionTitle("التنبيهات")) {
                     Toggle(isOn: notifyBinding(\.notifyStart)) {
-                        label("تنبيه قبل بدء الحصة بـ٥ دقائق", "bell.badge.fill", Theme.orange)
+                        label("قبل بدء الحصة بـ٥ دقائق", "bell.badge.fill", Theme.orange)
                     }
                     Toggle(isOn: notifyBinding(\.notifyEnd)) {
-                        label("تنبيه قبل انتهاء الحصة بـ٥ دقائق", "hourglass.bottomhalf.filled", SubjectColor.purple.main)
+                        label("قبل انتهاء الحصة بـ٥ دقائق", "hourglass.bottomhalf.filled", SubjectColor.purple.main)
                     }
                     if UserRole.current == .teacher {
                         Toggle(isOn: notifyBinding(\.notifyAttendance)) {
-                            label("تذكير بأخذ الغياب بعد بدء الحصة بدقيقة", "person.crop.circle.badge.checkmark", Theme.green)
-                        }
-                    }
-                    Toggle(isOn: pausedBinding) {
-                        label("إيقاف الإشعارات مؤقتًا", "bell.slash.fill", .red)
-                    }
-                    if s.isPaused {
-                        Stepper(value: pausedDaysBinding, in: 1...60) {
-                            row("حتى", SchoolCalendar.dateText(s.pausedUntil ?? Date()), "calendar", Theme.deepBrown)
+                            label("أخذ الغياب بعد بدء الحصة بدقيقة", "person.crop.circle.badge.checkmark", Theme.green)
                         }
                     }
                 }
@@ -411,24 +403,6 @@ struct SettingsView: View {
                         backupMessage = "اسمح لتطبيق جدولي بالإشعارات من إعدادات الجهاز."
                     }
                 }
-            }
-        )
-    }
-
-    private var pausedBinding: Binding<Bool> {
-        Binding(
-            get: { s.isPaused },
-            set: { on in s.pausedUntil = on ? Weekdays.calendar.startOfDay(for: Date()) : nil }
-        )
-    }
-
-    /// عدد أيام الغياب ابتداءً من اليوم.
-    private var pausedDaysBinding: Binding<Int> {
-        Binding(
-            get: { max(SchoolCalendar.daysBetween(Date(), s.pausedUntil ?? Date()) + 1, 1) },
-            set: { n in
-                let today = Weekdays.calendar.startOfDay(for: Date())
-                s.pausedUntil = Weekdays.calendar.date(byAdding: .day, value: n - 1, to: today)
             }
         )
     }
