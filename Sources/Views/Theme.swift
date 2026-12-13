@@ -33,6 +33,8 @@ enum Theme {
     static let orange = Color(dynamic(0xEE8427, 0xF59A45))
     static let blue = Color(dynamic(0x2F78D4, 0x4C8FE6))
     static let deepBrown = Color(UIColor(hex: 0x4A3326))
+    /// عنوانا صفحتي الترحيب: نفس لون عنوان «مواعيدي».
+    static let burgundy = Color(UIColor(hex: 0x7B1E2E))
     static let lightBrown = Color(UIColor(hex: 0xE9D5BF))
 
     static let radius: CGFloat = 16

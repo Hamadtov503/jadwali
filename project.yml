@@ -26,6 +26,8 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIRequiresFullScreen: true
         UIUserInterfaceStyle: Light
+        UIAppFonts:
+          - ArefRuqaa-Bold.ttf
         NSPhotoLibraryAddUsageDescription: لحفظ صورة الجدول في الصور.
         ITSAppUsesNonExemptEncryption: false
     settings:
