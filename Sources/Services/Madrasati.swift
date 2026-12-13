@@ -361,6 +361,34 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     /// حصة من جدول مدرستي الأسبوعي، للاستيراد إلى جدول المعلم.
+    /// أسماء المقررات برقم المادة من بطاقات الجدول الأسبوعي (عنوان البطاقة h2، ورقم المادة من data-subject-id
+    /// أو من رابط ManageLecture). قراءة فقط.
+    private func courseNames() async throws -> [String: String] {
+        guard let sid = schoolIdEnc, let url = prepURL(schoolId: sid) else { return [:] }
+        try await load(url)
+        if !(try await isTeacherRole()) { return [:] }
+        let raw = try await js("""
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        for (let k = 0; k < 50 && (typeof getTeacherScheduleUrl === 'undefined' || !window.jQuery); k++) await wait(200);
+        if (typeof getTeacherScheduleUrl === 'undefined' || !window.jQuery) return '{}';
+        const d = new Date(); d.setDate(d.getDate() - d.getDay());
+        const date = d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
+        const data = await new Promise(res => jQuery.post(getTeacherScheduleUrl + '&week=0&ScheduleDate=' + date, null)
+          .done(res).fail(() => res('')));
+        const doc = new DOMParser().parseFromString((data && data.html) || data || '', 'text/html');
+        const names = {};
+        doc.querySelectorAll('.cs-lesson-card').forEach(c => {
+          const h = c.querySelector('h2'); const name = h ? h.textContent.trim().replace(/\\s+/g, ' ') : '';
+          const a = c.querySelector('a[href*="subjectId="]');
+          const id = c.dataset.subjectId || (a ? new URL(a.getAttribute('href'), location.href).searchParams.get('subjectId') : '');
+          if (id && name && !names[id]) names[id] = name;
+        });
+        return JSON.stringify(names);
+        """)
+        note("أسماء المقررات: \(raw)")
+        return (try? JSONDecoder().decode([String: String].self, from: Data(raw.utf8))) ?? [:]
+    }
+
     struct WeekLesson: Equatable {
         let weekday: Int
         let slot: Int
@@ -379,6 +407,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         do {
             try await openTimetable()
             var out: [WeekLesson] = []
+            var subjectIds: [String] = []
             for d in days.sorted() {
                 let base = Weekdays.date(of: d)
                 var rows: [[String: Any]] = []
@@ -395,9 +424,19 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                           let a = Self.minutes(Self.str(row, "StartTime")),
                           let b = Self.minutes(Self.str(row, "EndTime")) else { continue }
                     seen.insert(slot)
+                    subjectIds.append(Self.str(row, "SubjectId"))
                     out.append(WeekLesson(weekday: d, slot: slot, start: a, end: b,
                                           className: Self.str(row, "ClassRoomName").trimmingCharacters(in: .whitespaces),
                                           subject: Self.str(row, "SubjectName").trimmingCharacters(in: .whitespaces)))
+                }
+            }
+            // SubjectName في GetCal عنوان مسار الدرس («Integrated Learning: …»)، واسم المقرر («اللغة الإنجليزية»)
+            // في بطاقات الجدول الأسبوعي، فنأخذه منها برقم المادة.
+            let names = (try? await courseNames()) ?? [:]
+            if !names.isEmpty {
+                out = zip(out, subjectIds).map { l, id in
+                    guard let n = names[id], !n.isEmpty else { return l }
+                    return WeekLesson(weekday: l.weekday, slot: l.slot, start: l.start, end: l.end, className: l.className, subject: n)
                 }
             }
             Store.shared.syncTimes(out.map { (slot: $0.slot, start: $0.start, end: $0.end) })
@@ -616,7 +655,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         });
         return JSON.stringify({
           students: students,
-          hasForm: !!document.querySelector('form#SaveAttendStudents'),
+          // أول رصد: SaveAttendStudents، وبعد الرصد (تعديل): UpdateAttendStudents.
+          hasForm: !!document.querySelector('form#SaveAttendStudents, form#UpdateAttendStudents'),
           // زر «متأخر» موجود دائمًا لكن مدرستي تخفيه (display:none) حين لا تسمح به؛ نتبع ما تعرضه.
           hasLate: Array.from(document.querySelectorAll('input[name^="Attend["][value="34"]'))
                      .some(el => el.parentElement && el.parentElement.style.display !== 'none'),
@@ -684,7 +724,19 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
           // متأخر بدون عذر (٣)، وبعذر (٤). يظهر في div.delay-div بعد اختيار متأخر.
           pick('input[name="List[' + i + '].AttendStatusId"][value="3"]');
         }
-        return JSON.stringify({absent: absent.length, late: late.length, missing: missing});
+        // تحفيز الحاضر: ٣ نجمات (الضغط على النجمة الثالثة كما يفعل المعلم؛ الضغط على المختارة نفسها يلغيها، فنتخطاها).
+        let stars = 0;
+        document.querySelectorAll('tr.attend-row').forEach(tr => {
+          const present = tr.querySelector('input[name^="Attend["][value="0"]');
+          if (!present || !present.checked) return;
+          const box = tr.querySelector('.ratings');
+          const third = box && box.querySelector('.star-3, [data-star="3"]');
+          if (!third) return;
+          const cur = window.jQuery ? parseInt(jQuery(box).data('selected-rating')) || 0 : parseInt(box.dataset.selectedRating) || 0;
+          if (cur !== 3) third.click();
+          stars++;
+        });
+        return JSON.stringify({absent: absent.length, late: late.length, stars: stars, missing: missing});
         """)
         note("تعبئة: \(raw)")
         return raw
