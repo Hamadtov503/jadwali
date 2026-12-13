@@ -11,7 +11,7 @@ final class WeCan: NSObject, ObservableObject, WKNavigationDelegate {
     static let shared = WeCan()
     static let base = URL(string: "https://hamad-eng.com/")!
 
-    let webView: WKWebView
+    let webView: QuietWebView
     @Published var busy = false
     private var navWaiter: CheckedContinuation<Void, Never>?
 
@@ -222,8 +222,15 @@ final class WeCan: NSObject, ObservableObject, WKNavigationDelegate {
     }
 }
 
-/// نافذة WE CAN نفسها داخل شاشة (للدخول).
-struct WeCanWebView: UIViewRepresentable {
+/// نافذة WE CAN داخل شاشة (للدخول)، مع شريط النسخ واللصق من التطبيق.
+struct WeCanWebView: View {
+    var body: some View {
+        WeCanWebHost()
+            .overlay(WebEditBar(web: WeCan.shared.webView), alignment: .bottom)
+    }
+}
+
+private struct WeCanWebHost: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         let wv = WeCan.shared.webView

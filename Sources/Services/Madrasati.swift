@@ -77,7 +77,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let answer: (Bool) -> Void
     }
 
-    let webView: WKWebView
+    let webView: QuietWebView
     private var navWaiter: CheckedContinuation<Void, Error>?
     private var navToken = 0
     private let fileURL: URL
@@ -1378,8 +1378,16 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 }
 
+/// نافذة مدرستي داخل شاشة، مع شريط النسخ واللصق من التطبيق.
+struct MadrasatiWebView: View {
+    var body: some View {
+        MadrasatiWebHost()
+            .overlay(WebEditBar(web: Madrasati.shared.webView), alignment: .bottom)
+    }
+}
+
 /// يعرض نافذة الويب نفسها داخل شاشة، ويعيدها لمكانها المخفي عند الإغلاق.
-struct MadrasatiWebView: UIViewRepresentable {
+private struct MadrasatiWebHost: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         let wv = Madrasati.shared.webView

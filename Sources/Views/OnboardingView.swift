@@ -102,7 +102,7 @@ struct OnboardingView: View {
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(Theme.onBg)
             Text("اسمك:")
-                .font(.custom("ArefRuqaa-Bold", size: 40))
+                .font(.custom("ArefRuqaa-Bold", size: 32))
                 .foregroundColor(Theme.burgundy)
             HStack(spacing: 12) {
                 Image(systemName: "person.fill")
@@ -132,7 +132,7 @@ struct OnboardingView: View {
         VStack(spacing: 24) {
             Spacer(minLength: 20)
             Text("وظيفتك:")
-                .font(.custom("ArefRuqaa-Bold", size: 40))
+                .font(.custom("ArefRuqaa-Bold", size: 32))
                 .foregroundColor(Theme.burgundy)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
