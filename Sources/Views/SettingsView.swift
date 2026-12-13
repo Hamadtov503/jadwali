@@ -169,22 +169,21 @@ struct SettingsView: View {
                 }
 
                 Section(header: SectionTitle("النسخ الاحتياطي")) {
-                    Button {
-                        guard let data = store.backupData() else { return }
-                        backupFile = BackupFile(data: data)
-                        exporting = true
-                    } label: {
-                        label("تصدير نسخة احتياطية", "square.and.arrow.up.fill", .red)
-                            .foregroundColor(Theme.fg)
+                    // بطاقتان بشكل بطاقتي «طالب» و«معلم».
+                    HStack(spacing: 14) {
+                        BackupCard(icon: "square.and.arrow.up.fill", title: "تصدير") {
+                            guard let data = store.backupData() else { return }
+                            backupFile = BackupFile(data: data)
+                            exporting = true
+                        }
+                        BackupCard(icon: "square.and.arrow.down.fill", title: "استيراد") { importing = true }
                     }
+                    .padding(.vertical, 6)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear)
                     .fileExporter(isPresented: $exporting, document: backupFile,
                                   contentType: .json, defaultFilename: "نسخة جدولي") { result in
                         if case .success = result { backupMessage = "تم تصدير النسخة الاحتياطية." }
-                    }
-
-                    Button { importing = true } label: {
-                        label("استيراد نسخة احتياطية", "square.and.arrow.down.fill", Theme.green)
-                            .foregroundColor(Theme.fg)
                     }
                     .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                         guard case .success(let url) = result else { return }
@@ -490,5 +489,32 @@ struct SettingIcon: View {
             .foregroundColor(.white)
             .frame(width: 30, height: 30)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(color))
+    }
+}
+
+/// بطاقة «تصدير» / «استيراد» بشكل بطاقتي «طالب» و«معلم» في الملف الشخصي.
+private struct BackupCard: View {
+    let icon: String
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundColor(Theme.deepBrown)
+                    .frame(height: 30)
+                Text(title)
+                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .foregroundColor(Theme.fg)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 96)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface))
+            .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
