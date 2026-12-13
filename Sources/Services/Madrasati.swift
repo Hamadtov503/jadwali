@@ -140,6 +140,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return same.count == 1 ? same[0] : nil
     }
 
+    /// اتجاه التطبيق ونافذة الويب في «ردود مدرستي» (للتحقق من سبب انعكاس قائمة النسخ).
+    func noteDirection() { note(webView.directionReport) }
+
     private func note(_ s: String) {
         diagnostics.append(s.count > 3000 ? String(s.prefix(3000)) + "…" : s)
         if diagnostics.count > 12 { diagnostics.removeFirst(diagnostics.count - 12) }
@@ -1378,16 +1381,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 }
 
-/// نافذة مدرستي داخل شاشة، مع شريط النسخ واللصق من التطبيق.
-struct MadrasatiWebView: View {
-    var body: some View {
-        MadrasatiWebHost()
-            .overlay(WebEditBar(web: Madrasati.shared.webView), alignment: .bottom)
-    }
-}
-
 /// يعرض نافذة الويب نفسها داخل شاشة، ويعيدها لمكانها المخفي عند الإغلاق.
-private struct MadrasatiWebHost: UIViewRepresentable {
+struct MadrasatiWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         let wv = Madrasati.shared.webView

@@ -342,6 +342,7 @@ struct MadrasatiLoginView: View {
         MadrasatiWebView()
             .onAppear {
                 let m = Madrasati.shared
+                m.noteDirection()
                 // لوحة الحساب لا الصفحة الرئيسية (/): الرئيسية قد تُظهر زر الدخول مع أن الجلسة قائمة،
                 // واللوحة تتحول لصفحة الدخول فقط إن انتهت الجلسة فعلًا.
                 let path = m.webView.url?.path ?? ""

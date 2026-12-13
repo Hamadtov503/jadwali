@@ -14,7 +14,7 @@ https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
   - Menu / Picker / contextMenu → `Chip` داخل `SimpleGrid`.
   - NavigationLink (الانتقال بالدفع) → sheet.
   - LazyVGrid داخل القوائم يستقبل اللمسة في المكان المعاكس → `SimpleGrid`.
-  - قائمة «نسخ / لصق» التي يرسمها iOS فوق النص في نوافذ الويب تظهر معكوسة → `QuietWebView` (نافذتا مدرستي وWE CAN) يخفيها ويعرض بدلها `WebEditBar` من التطبيق أسفل النافذة: نسخ وقص ولصق وتحديد الكل (حالة التحديد من سكربت `jadwaliEdit`؛ اللصق في iOS 16+ بـ`UIPasteControl` أيقونة فقط، بلا نافذة «السماح باللصق»).
+  - قائمة «نسخ / لصق» فوق النص في نوافذ الويب ظهرت معكوسة: iOS يبنيها باتجاه نافذة الويب. الحل من الأصل: `QuietWebView` (نافذتا مدرستي وWE CAN) وما بداخلها تأخذ اتجاه التطبيق (`semanticContentAttribute`) فقط إن خالفته، مثل `AppDirection`، وتبقى قائمة iOS نفسها (بلا بديل ولا منع). اتجاه التطبيق والنافذة يُسجل في «ردود مدرستي» عند فتح نافذة الدخول.
   - نافذة المشاركة (UIActivityViewController) تظهر حروفها معكوسة حتى بعد كل الإعدادات (تُرسم في عملية منفصلة). لا تستخدمها، ولا صفحة خيارات الطباعة (فيها زر المشاركة نفسه). حفظ الجدول: صورة في «الصور» (`TimetablePrinter.saveImage`) أو PDF في «الملفات» عبر `DocumentExporter` (`asCopy: true` ليظهر زر «حفظ» لا «نقل»).
 - الأزرار بالأيقونات بدل الكتابة حيث يكفي ذلك (مع `accessibilityLabel`).
 - `scripts/check-rtl.sh` يعمل في البناء ويوقفه عند أي من هذه. للسماح بسطر استثنائي ضع في نهايته التعليق `// RTL-OK: السبب`.
