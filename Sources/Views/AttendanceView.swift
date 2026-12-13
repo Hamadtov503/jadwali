@@ -356,6 +356,7 @@ struct MadrasatiLoginView: View {
 /// آخر ردود مدرستي الخام للتحقق.
 struct MadrasatiDiagnostics: View {
     @ObservedObject private var m = Madrasati.shared
+    @State private var direction = QuietWebView.Direction.current
 
     var body: some View {
         ScrollView {
@@ -369,6 +370,19 @@ struct MadrasatiDiagnostics: View {
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.deepBrown))
                 }
                 .buttonStyle(.plain)
+                // تجربة اتجاه نافذة الويب (قائمة النسخ واللصق): يُطبّق فورًا ويُحفظ.
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.left.and.right.text.vertical")
+                        .foregroundColor(Theme.deepBrown)
+                        .accessibilityLabel("اتجاه نافذة الويب")
+                    ForEach(QuietWebView.Direction.allCases, id: \.rawValue) { d in
+                        Chip(title: d.title, selected: direction == d) {
+                            direction = d
+                            QuietWebView.Direction.current = d
+                            m.noteDirection()
+                        }
+                    }
+                }
                 if m.diagnostics.isEmpty {
                     Text("لا توجد ردود بعد").foregroundColor(Theme.muted)
                 }
