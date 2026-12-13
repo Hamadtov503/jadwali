@@ -223,7 +223,11 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             ?? URL(string: "https://schools.madrasati.sa/Dashboards/Schools")!
         do {
             try await load(url)
-            loggedIn = true
+            // الصفحة فُتحت، لكن الدخول لا يُعدّ إلا بدليل واضح من داخل الحساب (لا صفحة خطأ ولا الواجهة العامة).
+            let ok = await clearlyInside()
+            loggedIn = ok
+            note("فحص الدخول: \(webView.url?.path ?? "؟") — \(ok ? "داخل الحساب" : "خارج الحساب")")
+            guard ok else { return }
             if lastError == MadrasatiError.notLoggedIn.errorDescription
                 || lastError == MadrasatiError.noSchool.errorDescription { lastError = nil }
         } catch MadrasatiError.notLoggedIn {
@@ -299,7 +303,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     private func clearlyInside() async -> Bool {
         let path = webView.url?.path ?? ""
-        guard isOnSchoolSite, !path.isEmpty, path != "/" else { return false }
+        guard isOnSchoolSite, !path.isEmpty, path != "/", !path.lowercased().contains("/errors/") else { return false }
         let r = (try? await js("""
         const has = s => { try { return !!document.querySelector(s); } catch (e) { return false; } };
         if (has('input[type=password]')) return 'no';
