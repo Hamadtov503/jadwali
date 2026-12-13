@@ -65,22 +65,17 @@ struct WeekView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 10)
                     ZStack {
-                    // مربع اليوم الحالي قسمان: قبل الفسحة وبعدها، فلا يقطع سطر الفسحة.
+                    // الفسحة صف صغير: اسمها ووقتها، وكوب قهوة داخل عمود اليوم فقط (بلا شريط يقطع مربع اليوم).
                     let cut = store.settings.breakSlot() != nil ? min(store.settings.breakAfter, slots.count) : slots.count
                     VStack(spacing: spacing) {
-                        VStack(spacing: spacing) {
-                            headerRow(days: days, today: today, side: side)
-                            periodRows(Array(slots.enumerated().prefix(cut)), days: days, today: today, now: now, side: side)
-                        }
-                        .background(alignment: .topLeading) { todayBox(days: days, today: today, side: side) }
+                        headerRow(days: days, today: today, side: side)
+                        periodRows(Array(slots.enumerated().prefix(cut)), days: days, today: today, now: now, side: side)
                         if let b = store.settings.breakSlot(), cut < slots.count {
-                            breakRow(b)
-                            VStack(spacing: spacing) {
-                                periodRows(Array(slots.enumerated().dropFirst(cut)), days: days, today: today, now: now, side: side)
-                            }
-                            .background(alignment: .topLeading) { todayBox(days: days, today: today, side: side) }
+                            breakLine(b, days: days, today: today, side: side)
+                            periodRows(Array(slots.enumerated().dropFirst(cut)), days: days, today: today, now: now, side: side)
                         }
                     }
+                    .background(alignment: .topLeading) { todayBox(days: days, today: today, side: side) }
                     .padding(12)
                     .card()
                     .padding(.horizontal, 16)
@@ -310,6 +305,36 @@ struct WeekView: View {
         .frame(width: labelWidth, alignment: .leading)
     }
 
+    /// صف الفسحة: اسمها ووقتها في عمود الحصص، وكوب قهوة في عمود اليوم الحالي فقط.
+    private func breakLine(_ b: SchoolSettings.Slot, days: [Int], today: Int, side: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("الفسحة")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(Theme.fg)
+                Text(Fmt.range(b.start, b.end))
+                    .font(.caption2.weight(.medium).monospacedDigit())
+                    .foregroundColor(Color(UIColor(hex: 0x1F4E8C)))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(width: labelWidth, alignment: .leading)
+            ForEach(days, id: \.self) { d in
+                Group {
+                    if d == today {
+                        Image(systemName: "cup.and.saucer.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(Color(UIColor(hex: 0x1F4E8C)))
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: side, height: 30)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     /// صفوف الحصص (رقم الحصة = الموضع + ١).
     private func periodRows(_ rows: [(offset: Int, element: SchoolSettings.Slot)], days: [Int], today: Int,
                             now: Int, side: CGFloat) -> some View {
@@ -340,25 +365,6 @@ struct WeekView: View {
                 .padding(.vertical, -5)
                 .padding(.leading, labelWidth + spacing + CGFloat(idx) * (side + spacing) - 4)
         }
-    }
-
-    private func breakRow(_ b: SchoolSettings.Slot) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "cup.and.saucer.fill")
-                .font(.system(size: 12))
-            Text("الفسحة")
-                .font(.caption.weight(.semibold))
-            Spacer()
-            Text(Fmt.range(b.start, b.end))
-                .font(.caption2.monospacedDigit())
-        }
-        .foregroundColor(.white)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(UIColor(hex: 0x1F4E8C)))
-        )
     }
 
     @ViewBuilder

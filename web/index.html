@@ -103,6 +103,8 @@ svg{display:block}
 .cell.free{background:rgba(235,225,209,.55);color:rgba(125,108,94,.45);font-size:20px;font-weight:400}
 .cell.now{outline:2px solid var(--brown);outline-offset:1px}
 .cell.hol{opacity:.4}
+.bcup{display:grid;place-items:center;color:var(--rest);min-height:26px}
+.bcup svg{width:16px;height:16px}
 .brk{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--rest);color:#fff;border-radius:10px;padding:6px;font-size:12px;font-weight:600}
 .tools{display:flex;justify-content:center;gap:14px;margin-top:16px}
 .tools button{width:48px;height:48px;border-radius:50%;background:rgba(43,30,22,.08);display:grid;place-items:center}
@@ -475,7 +477,7 @@ function weekHTML() {
       const [, soft, ink] = col(x.color);
       return `<button class="cell ${cls}" style="background:${soft};color:${ink}" data-cell="${d}-${p}">${esc(titleOf(x))}</button>`;
     }).join("");
-    if (brk && p === S.settings.breakAfter) g += `<div class="brk">${ICON.cup}الفسحة <span class="ltr">${range(brk[0], brk[1])}</span></div>`;
+    if (brk && p === S.settings.breakAfter && p < slots.length) g += `<div class="lbl">الفسحة<small class="ltr">${range(brk[0], brk[1])}</small></div>` + days.map(d => `<div class="bcup">${d === today ? ICON.cup : ""}</div>`).join("");
   });
   return `<div class="wkh">
       <button class="nav" data-act="weekPrev" aria-label="الأسبوع السابق">${ICON.right}</button>
