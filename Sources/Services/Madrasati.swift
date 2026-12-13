@@ -579,6 +579,10 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let students: [MStudent]
         let hasForm: Bool
         let hasLate: Bool
+        /// رسالة الصفحة إن لم تظهر قائمة الطلاب (للعرض بدل رسالة عامة).
+        var message: String = ""
+        /// الصفحة خارج الحساب (انتهت الجلسة).
+        var outside: Bool = false
     }
 
     /// صفحة الحضور تجلب صفوف الطلاب بطلب منفصل بعد اكتمال تحميلها: ننتظر ظهورها (حتى ١٥ ثانية).
@@ -616,7 +620,14 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
           // زر «متأخر» موجود دائمًا لكن مدرستي تخفيه (display:none) حين لا تسمح به؛ نتبع ما تعرضه.
           hasLate: Array.from(document.querySelectorAll('input[name^="Attend["][value="34"]'))
                      .some(el => el.parentElement && el.parentElement.style.display !== 'none'),
-          title: document.title
+          title: document.title,
+          // نص ما تعرضه الصفحة حين لا تظهر القائمة: رسالة تنبيه أو عنوان، وإلا أول النص.
+          msg: (() => {
+            const vis = e => e && e.offsetParent !== null && e.textContent.trim();
+            const el = Array.from(document.querySelectorAll('.alert, .swal2-html-container, .swal2-title, .toast-message, .validation-summary-errors, .text-danger, h1, h2, h3, h4')).find(vis);
+            const t = (el ? el.textContent : (document.body ? document.body.innerText : '')).trim().replace(/\\s+/g, ' ');
+            return t.slice(0, 160);
+          })()
         });
         """)
         note("صفحة التحضير \(l.className) الحصة \(l.slot): \(raw)")
@@ -628,9 +639,15 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                      name: ($0["name"] as? String) ?? "",
                      studentId: ($0["id"] as? String) ?? "")
         }
-        return PageInfo(students: students,
-                        hasForm: (obj["hasForm"] as? Bool) ?? false,
-                        hasLate: (obj["hasLate"] as? Bool) ?? false)
+        var info = PageInfo(students: students,
+                            hasForm: (obj["hasForm"] as? Bool) ?? false,
+                            hasLate: (obj["hasLate"] as? Bool) ?? false)
+        if students.isEmpty {
+            info.message = (obj["msg"] as? String) ?? ""
+            info.outside = !(await clearlyInside())
+            if info.outside { loggedIn = false }
+        }
+        return info
     }
 
     /// يعبّئ أزرار الصفحة الأصلية كما لو ضغطها المعلم بيده. لا يرسل شيئًا.

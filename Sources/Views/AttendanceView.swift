@@ -472,7 +472,13 @@ struct LectureAttendance: View {
             info = i
             marks = [:]
             if !i.hasForm || i.students.isEmpty {
-                error = "لم أجد قائمة الطلاب في صفحة الحصة. اعرض الصفحة للتحقق."
+                if i.outside {
+                    error = "انتهت جلسة مدرستي. سجّل الدخول من زر مدرستي في صفحة اليوم ثم أعد فتح الحصة."
+                } else if !i.message.isEmpty {
+                    error = "لم تظهر قائمة الطلاب. رسالة مدرستي: «\(i.message)»"
+                } else {
+                    error = "لم أجد قائمة الطلاب في صفحة الحصة. اعرض الصفحة للتحقق."
+                }
             }
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
