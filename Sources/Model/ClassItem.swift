@@ -95,27 +95,28 @@ struct SchoolSettings: Codable, Equatable {
     var notifyEnd = false
     /// تذكير المعلم بأخذ الغياب بعد بدء الحصة بدقيقة.
     var notifyAttendance = false
-    /// الإشعارات موقوفة حتى نهاية هذا اليوم (للغياب).
-    var pausedUntil: Date? = nil
+    /// أيام غياب المعلم (بداية كل يوم): راحة في صفحة اليوم وبلا تنبيهات. تُحذف الأيام الماضية.
+    var restDays: [Date] = []
     /// التوقيت المختار. القيم أعلاه (بداية الدوام ومدة الحصة وما بين الحصص والفسحة) هي توقيته،
     /// والتوقيت الآخر محفوظ في `summer` أو `winter` حتى يُختار.
     var season: Season = .summer
     var summer: Timing? = nil
     var winter: Timing? = nil
 
-    /// الإشعارات موقوفة الآن.
-    var isPaused: Bool {
-        guard let p = pausedUntil else { return false }
-        return Weekdays.calendar.startOfDay(for: p) >= Weekdays.calendar.startOfDay(for: Date())
+    /// هذا اليوم يوم غياب (راحة).
+    func isRest(_ date: Date) -> Bool {
+        restDays.contains(Weekdays.calendar.startOfDay(for: date))
     }
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case dayStart, periodsPerDay, periodLength, passing, hasBreak, breakAfter, breakLength
-        case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd, notifyAttendance, pausedUntil
+        case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd, notifyAttendance, restDays
         case season, summer, winter
     }
+    /// حقل قديم: الإشعارات موقوفة حتى نهاية يوم (كان زر الغياب يعمل على اليوم الحالي فقط).
+    private enum LegacyKeys: String, CodingKey { case pausedUntil }
 
     /// يقرأ الإعدادات القديمة التي لا تحوي الحقول الجديدة.
     init(from decoder: Decoder) throws {
@@ -136,7 +137,14 @@ struct SchoolSettings: Codable, Equatable {
         notifyStart = try c.decodeIfPresent(Bool.self, forKey: .notifyStart) ?? false
         notifyEnd = try c.decodeIfPresent(Bool.self, forKey: .notifyEnd) ?? false
         notifyAttendance = try c.decodeIfPresent(Bool.self, forKey: .notifyAttendance) ?? false
-        pausedUntil = try c.decodeIfPresent(Date.self, forKey: .pausedUntil)
+        let cal = Weekdays.calendar
+        let today = cal.startOfDay(for: Date())
+        var rest = try c.decodeIfPresent([Date].self, forKey: .restDays) ?? []
+        if let p = try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Date.self, forKey: .pausedUntil),
+           cal.startOfDay(for: p) >= today, !rest.contains(cal.startOfDay(for: p)) {
+            rest.append(cal.startOfDay(for: p))
+        }
+        restDays = rest.filter { $0 >= today }
         season = try c.decodeIfPresent(Season.self, forKey: .season) ?? .summer
         summer = try c.decodeIfPresent(Timing.self, forKey: .summer)
         winter = try c.decodeIfPresent(Timing.self, forKey: .winter)

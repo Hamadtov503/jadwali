@@ -401,6 +401,10 @@ struct LectureAttendance: View {
     @State private var confirmSend = false
     @State private var saving = false
     @State private var savedMessage: String?
+    /// الحفظ تم (من زر التطبيق أو من الصفحة نفسها).
+    @State private var finished = false
+    /// آخر عدد قرأناه من صفحة التحضير (الطلاب، الغائبون): يُعرض بعد انتقال الصفحة عند الحفظ منها.
+    @State private var lastCounts: (total: Int, absent: Int)?
 
     var body: some View {
         ZStack {
@@ -414,6 +418,11 @@ struct LectureAttendance: View {
                     Text(e).foregroundColor(.red).multilineTextAlignment(.center).padding()
                     Spacer()
                 } else if let info = info {
+                    if info.recorded || m.isRecorded(lesson) {
+                        recordedBanner
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 8)
+                    }
                     counts(info)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 10)
@@ -462,7 +471,10 @@ struct LectureAttendance: View {
                     .zIndex(4)
             }
         }
-        .task { await openPage() }
+        .task {
+            await openPage()
+            await watchPage()
+        }
     }
 
     private func openPage() async {
@@ -471,7 +483,9 @@ struct LectureAttendance: View {
         do {
             let i = try await m.openLecture(lesson)
             info = i
-            marks = [:]
+            // الغائبون المسجلون من قبل يظهرون غائبين.
+            marks = Dictionary(uniqueKeysWithValues: Set(i.absent).map { ($0, MMark.absent) })
+            if !i.students.isEmpty { lastCounts = (i.students.count, i.absent.count) }
             if !i.hasForm || i.students.isEmpty {
                 if i.outside {
                     error = tr("انتهت جلسة مدرستي. سجّل الدخول من زر مدرستي في صفحة اليوم ثم أعد فتح الحصة.", "The Madrasati session has ended. Sign in from the Madrasati button on the day page, then reopen the lesson.")
@@ -485,6 +499,49 @@ struct LectureAttendance: View {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
         loading = false
+    }
+
+    /// «تم التحضير» لحصة رُصد حضورها، مع العدد إن حُضّرت من التطبيق.
+    private var recordedBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 18, weight: .semibold))
+            Text(tr("تم التحضير", "Attendance taken"))
+                .font(.system(.headline, design: .rounded))
+            Spacer(minLength: 0)
+            if let c = m.counts(for: lesson) {
+                Text(tr("حاضر \(Fmt.n(c.present)) · غائب \(Fmt.n(c.absent))", "\(c.present) present · \(c.absent) absent"))
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+        .foregroundColor(Theme.green)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.green.opacity(0.12)))
+    }
+
+    /// الحفظ نجح: تُحفظ الأعداد (بلا أسماء) وتظهر رسالة «تم التحضير».
+    private func succeed(present: Int, absent: Int) {
+        guard !finished else { return }
+        finished = true
+        m.markRecorded(lesson, present: present, absent: absent)
+        withAnimation { showPage = false }
+        savedMessage = tr("تم التحضير في مدرستي\nحاضر \(Fmt.n(present)) · غائب \(Fmt.n(absent))",
+                          "Attendance saved in Madrasati\n\(present) present · \(absent) absent")
+    }
+
+    /// يتابع صفحة التحضير: إن حفظ المعلم من الصفحة نفسها (مثل كتابة سبب التعديل) فانتقلت
+    /// الصفحة إلى صفحة الجدول، يظهر «تم التحضير» بآخر عدد قُرئ منها. قراءة فقط.
+    private func watchPage() async {
+        while !Task.isCancelled && !finished {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if saving || finished || lastCounts == nil { continue }
+            if let c = await m.pageCounts() { lastCounts = c; continue }
+            guard let p = m.webView.url?.path.lowercased(), !p.contains("attendstudents"),
+                  !p.contains("managelecture"), !p.contains("login"), !p.contains("errors"),
+                  let c = lastCounts else { continue }
+            succeed(present: c.total - c.absent, absent: c.absent)
+        }
     }
 
     private func counts(_ info: Madrasati.PageInfo) -> some View {
@@ -580,7 +637,9 @@ struct LectureAttendance: View {
                 _ = try await m.fill(marks)
                 switch try await m.pressSave() {
                 case .saved:
-                    savedMessage = tr("تم الحفظ في مدرستي", "Saved in Madrasati")
+                    let total = info?.students.count ?? 0
+                    let absent = marks.values.filter { $0 == .absent }.count
+                    succeed(present: total - absent, absent: absent)
                 case .noButton:
                     error = tr("لم أجد زر «حفظ» في الصفحة.", "The “Save” button wasn't found on the page.")
                 case .needsReason, .unknown:

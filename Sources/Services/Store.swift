@@ -47,10 +47,14 @@ final class Store: ObservableObject {
         save()
     }
 
-    /// زر الغياب في صفحة اليوم: يوقف إشعارات اليوم، أو يعيدها إن كانت موقوفة.
-    func togglePauseToday() {
+    /// زر الغياب في صفحة اليوم: يجعل اليوم المعروض راحة (بلا تنبيهات)، أو يلغي ذلك.
+    func toggleRest(on date: Date) {
+        let cal = Weekdays.calendar
+        let day = cal.startOfDay(for: date)
+        let today = cal.startOfDay(for: Date())
         var new = settings
-        new.pausedUntil = settings.isPaused ? nil : Weekdays.calendar.startOfDay(for: Date())
+        new.restDays = new.restDays.filter { $0 >= today }
+        if let i = new.restDays.firstIndex(of: day) { new.restDays.remove(at: i) } else { new.restDays.append(day) }
         updateSettings(new)
     }
 

@@ -13,7 +13,7 @@ struct MLesson: Codable, Identifiable, Equatable {
     let start: String
     let end: String
     let dateTicks: String
-    let hasAttendance: Bool
+    var hasAttendance: Bool
     /// رقم المدرسة المشفر (مدرستي تسمّيه SchoolIdDec رغم أنه المشفر).
     let schoolIdDec: String
     /// `Id` في GetCal: رقم الحصة في الجدول (IdSchedule في رابط التحضير).
@@ -56,6 +56,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     @Published private(set) var lessons: [MLesson] = []
     @Published private(set) var lessonsDate: Date?
+    /// حاضر/غائب لحصص اليوم التي حُضّرت (أرقام فقط).
+    @Published private(set) var attendance: [String: [Int]] = [:]
     @Published private(set) var schoolIdEnc: String?
     @Published var busy = false
     @Published var lastError: String?
@@ -88,6 +90,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var schoolIdEnc: String?
         var lessonTrees: [String: [TreeLesson]]? = nil
         var treesDate: Date? = nil
+        /// عدد الحاضرين والغائبين في كل حصة حُضّرت من التطبيق (رقم الحصة ← [حاضر، غائب])، أرقام فقط.
+        var attendance: [String: [Int]]? = nil
         var courseNames: [String: String]? = nil
     }
 
@@ -109,13 +113,14 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             lessonTrees = s.lessonTrees ?? [:]
             treesDate = s.treesDate
             courseNameCache = s.courseNames ?? [:]
+            attendance = s.attendance ?? [:]
         }
     }
 
     private func save() {
         let s = Saved(lessons: lessons, lessonsDate: lessonsDate, schoolIdEnc: schoolIdEnc,
                       lessonTrees: lessonTrees, treesDate: treesDate,
-                      courseNames: courseNameCache)
+                      courseNames: courseNameCache, attendance: attendance)
         guard let data = try? JSONEncoder().encode(s) else { return }
         try? data.write(to: fileURL, options: .atomic)
         var url = fileURL
@@ -128,6 +133,24 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     var todaysLessons: [MLesson] {
         guard let d = lessonsDate, Calendar.current.isDateInToday(d) else { return [] }
         return lessons.sorted { $0.slot < $1.slot }
+    }
+
+    /// حُضّرت هذه الحصة في مدرستي (من GetCal، أو من حفظ التطبيق اليوم).
+    func isRecorded(_ l: MLesson) -> Bool {
+        l.hasAttendance || attendance[l.id] != nil
+    }
+
+    /// [حاضر، غائب] لحصة حُضّرت من التطبيق اليوم.
+    func counts(for l: MLesson) -> (present: Int, absent: Int)? {
+        guard let c = attendance[l.id], c.count == 2 else { return nil }
+        return (c[0], c[1])
+    }
+
+    /// بعد نجاح الحفظ: الحصة مُحضّرة، مع عدد الحاضرين والغائبين (أرقام فقط، بلا أسماء).
+    func markRecorded(_ l: MLesson, present: Int, absent: Int) {
+        attendance[l.id] = [present, absent]
+        if let i = lessons.firstIndex(where: { $0.id == l.id }) { lessons[i].hasAttendance = true }
+        save()
     }
 
     /// حصة مدرستي اليوم المطابقة لحصة من جدول المعلم: برقم الحصة، وإلا باسم الفصل.
@@ -357,6 +380,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             let day = try await getCal(now)
             lessons = day.vacation ? [] : day.rows.compactMap(Self.lesson)
             lessonsDate = now
+            // أعداد التحضير تبقى لحصص اليوم فقط.
+            let ids = Set(lessons.map(\.id))
+            attendance = attendance.filter { ids.contains($0.key) }
             save()
             // أوقات الحصص في الإعدادات تتبع أوقات مدرستي.
             Store.shared.syncTimes(lessons.compactMap { l -> (slot: Int, start: Int, end: Int)? in
@@ -679,6 +705,39 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var message: String = ""
         /// الصفحة خارج الحساب (انتهت الجلسة).
         var outside: Bool = false
+        /// رُصد حضور هذه الحصة من قبل (نموذج التعديل UpdateAttendStudents).
+        var recorded: Bool = false
+        /// أرقام الغائبين المسجلين في الصفحة (List[i]).
+        var absent: [Int] = []
+    }
+
+    /// يكوّن `absentIdx`: أرقام (List[i]) الطلاب الغائبين كما تعرضهم الصفحة الآن:
+    /// «غائب» (Attend=12) أو حالة غياب (AttendStatusId ١ أو ٢ أو ٦) أو الحالة المحفوظة، و«حاضر» (Attend=0) يلغيها.
+    private static let absentIndicesJS = """
+    const absentSet = new Set(['1', '2', '6']);
+    const absentIdx = [];
+    Array.from(document.querySelectorAll('tr.attend-row')).forEach((tr, n) => {
+      const a = tr.querySelector('input[name^="Attend["]:checked');
+      const s = tr.querySelector('input[name$=".AttendStatusId"]:checked');
+      const old = tr.getAttribute('data-old-status');
+      const isAbsent = a && a.value === '0' ? false
+        : (a && a.value === '12') || (s && absentSet.has(s.value)) || (!a && !s && old !== null && absentSet.has(old));
+      if (!isAbsent) return;
+      const idInput = tr.querySelector('input[name$=".StudentId"]');
+      const m = idInput ? (idInput.name.match(/\\[(\\d+)\\]/) || []) : [];
+      absentIdx.push(m[1] !== undefined ? parseInt(m[1]) : n);
+    });
+    """
+
+    /// عدد الطلاب والغائبين في صفحة التحضير المفتوحة الآن (قراءة فقط)، أو nil إن لم تكن صفحة التحضير.
+    func pageCounts() async -> (total: Int, absent: Int)? {
+        guard webView.url?.path.lowercased().contains("attendstudents") == true else { return nil }
+        guard let raw = try? await js(Self.absentIndicesJS + """
+        return JSON.stringify({rows: document.querySelectorAll('tr.attend-row').length, absent: absentIdx.length});
+        """),
+              let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+              let rows = obj["rows"] as? Int, rows > 0 else { return nil }
+        return (rows, (obj["absent"] as? Int) ?? 0)
     }
 
     /// صفحة الحضور تجلب صفوف الطلاب بطلب منفصل بعد اكتمال تحميلها: ننتظر ظهورها (حتى ١٥ ثانية).
@@ -698,7 +757,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         guard let url = lectureURL(l) else { throw MadrasatiError.failed(tr("حدّث حصص اليوم من مدرستي ثم افتح الحصة.", "Update today's lessons from Madrasati, then open the lesson.")) }
         try await load(url)
         await waitForRows()
-        let raw = try await js("""
+        let raw = try await js(Self.absentIndicesJS + """
         const rows = Array.from(document.querySelectorAll('tr.attend-row'));
         const students = rows.map((tr, n) => {
           const idInput = tr.querySelector('input[name$=".StudentId"]');
@@ -714,6 +773,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
           students: students,
           // أول رصد: SaveAttendStudents، وبعد الرصد (تعديل): UpdateAttendStudents.
           hasForm: !!document.querySelector('form#SaveAttendStudents, form#UpdateAttendStudents'),
+          recorded: !!document.querySelector('form#UpdateAttendStudents'),
+          absent: absentIdx,
           // زر «متأخر» موجود دائمًا لكن مدرستي تخفيه (display:none) حين لا تسمح به؛ نتبع ما تعرضه.
           hasLate: Array.from(document.querySelectorAll('input[name^="Attend["][value="34"]'))
                      .some(el => el.parentElement && el.parentElement.style.display !== 'none'),
@@ -739,6 +800,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var info = PageInfo(students: students,
                             hasForm: (obj["hasForm"] as? Bool) ?? false,
                             hasLate: (obj["hasLate"] as? Bool) ?? false)
+        info.recorded = (obj["recorded"] as? Bool) ?? false
+        info.absent = (obj["absent"] as? [Int]) ?? []
         if students.isEmpty {
             info.message = (obj["msg"] as? String) ?? ""
             info.outside = !(await clearlyInside())

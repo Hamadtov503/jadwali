@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DayView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var madrasati = Madrasati.shared
     @Binding var selectedDay: Int
     var onCalendar: () -> Void = {}
     var onAttendance: () -> Void = {}
@@ -72,13 +73,11 @@ struct DayView: View {
             let isToday = selectedDay == today
             let shownDate = Weekdays.date(of: selectedDay, from: refDate)
             let holiday = SchoolCalendar.holiday(on: shownDate)
-            // يوم غياب: الإشعارات موقوفة ويشمل هذا التاريخ.
-            let resting: Bool = {
-                guard let p = store.settings.pausedUntil else { return false }
-                let cal = Weekdays.calendar
-                let d = cal.startOfDay(for: shownDate)
-                return d >= cal.startOfDay(for: context.date) && d <= cal.startOfDay(for: p)
-            }()
+            // يوم غياب المعلم: راحة بلا تنبيهات.
+            let resting = store.settings.isRest(shownDate)
+            // الغياب يُختار لليوم المعروض إن كان يوم دراسة اليوم أو بعده.
+            let canRest = resting || (holiday == nil && store.isSchoolDay(selectedDay)
+                && Weekdays.calendar.startOfDay(for: shownDate) >= Weekdays.calendar.startOfDay(for: context.date))
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -106,15 +105,17 @@ struct DayView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(tr("مدرستي", "Madrasati"))
                         }
-                        Button { withAnimation(.easeInOut(duration: 0.2)) { store.togglePauseToday() } } label: {
-                            Image(systemName: store.settings.isPaused ? "bell.slash.fill" : "bell.fill")
+                        Button { withAnimation(.easeInOut(duration: 0.2)) { store.toggleRest(on: shownDate) } } label: {
+                            Image(systemName: resting ? "bell.slash.fill" : "bell.fill")
                                 .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(store.settings.isPaused ? .white : Theme.fg)
+                                .foregroundColor(resting ? .white : Theme.fg)
                                 .frame(width: 42, height: 42)
-                                .background(Circle().fill(store.settings.isPaused ? Color.red : Theme.surface2))
+                                .background(Circle().fill(resting ? Color.red : Theme.surface2))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(store.settings.isPaused ? tr("إلغاء الغياب", "Cancel absence") : tr("غياب اليوم", "Absent today"))
+                        .disabled(!canRest)
+                        .opacity(canRest ? 1 : 0.4)
+                        .accessibilityLabel(resting ? tr("إلغاء الغياب", "Cancel absence") : tr("غياب هذا اليوم", "Absent this day"))
                     }
                     ZStack {
                         DayStrip(selectedDay: dayBinding, today: today, ref: refDate)
@@ -183,7 +184,9 @@ struct DayView: View {
                             ForEach(items) { item in
                                 let row = ClassRow(item: item,
                                                    state: rowState(start: item.start, end: item.end, isToday: isToday, now: now),
-                                                   now: now)
+                                                   now: now,
+                                                   done: isToday && isTeacher && !store.isExample
+                                                       && madrasati.todaysLesson(for: item).map { madrasati.isRecorded($0) } == true)
                                 if isToday && isTeacher && !store.isExample {
                                     Button { onLesson(item) } label: { row }
                                         .buttonStyle(.plain)
@@ -403,6 +406,8 @@ struct ClassRow: View {
     let item: ClassItem
     let state: RowState
     let now: Int
+    /// حُضّرت في مدرستي اليوم.
+    var done = false
 
     var body: some View {
         Group {
@@ -431,6 +436,12 @@ struct ClassRow: View {
                                 .foregroundColor(Theme.fg)
                                 .lineLimit(1)
                             if state == .now { NowTag() }
+                            if done {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(Theme.green)
+                                    .accessibilityLabel(tr("تم التحضير", "Attendance taken"))
+                            }
                         }
                         let meta = item.meta(knownSubjects: Store.shared.settings.subjects)
                         if !meta.isEmpty {
