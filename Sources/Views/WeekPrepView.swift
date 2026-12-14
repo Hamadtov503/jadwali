@@ -40,7 +40,7 @@ struct WeekPrepView: View {
                         if loading {
                             ProgressView().padding(.vertical, 30)
                         } else if cards.isEmpty {
-                            Text("لا توجد حصص في هذا الأسبوع")
+                            Text(tr("لا توجد حصص في هذا الأسبوع", "No lessons this week"))
                                 .font(.system(.headline, design: .rounded))
                                 .foregroundColor(Theme.muted)
                                 .padding(.vertical, 30)
@@ -57,7 +57,7 @@ struct WeekPrepView: View {
                 Button { confirm = true } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.seal.fill")
-                        Text("تحضير \(Fmt.n(ready.count)) حصة")
+                        Text(tr("تحضير \(Fmt.n(ready.count)) حصة", "Prepare \(Fmt.n(ready.count)) lessons"))
                     }
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(.white)
@@ -75,7 +75,7 @@ struct WeekPrepView: View {
             if running {
                 Color.black.opacity(0.35).ignoresSafeArea()
                 VStack(spacing: 14) {
-                    Text("تحضير \(Fmt.n(min(progress + 1, total))) / \(Fmt.n(total))")
+                    Text(tr("تحضير \(Fmt.n(min(progress + 1, total))) / \(Fmt.n(total))", "Preparing \(Fmt.n(min(progress + 1, total))) / \(Fmt.n(total))"))
                         .font(.system(.headline, design: .rounded))
                         .foregroundColor(Theme.fg)
                     ProgressView(value: Double(progress), total: Double(max(total, 1)))
@@ -87,7 +87,7 @@ struct WeekPrepView: View {
             }
 
             if confirm {
-                ConfirmPopup(title: "تحضير \(Fmt.n(ready.count)) حصة في مدرستي؟\nيُضاف إثراء لكل حصة ثم «حفظ و إنهاء»",
+                ConfirmPopup(title: tr("تحضير \(Fmt.n(ready.count)) حصة في مدرستي؟\nيُضاف إثراء لكل حصة ثم «حفظ و إنهاء»", "Prepare \(Fmt.n(ready.count)) lessons in Madrasati?\nAn enrichment is added to each, then “Save and finish”"),
                              icon: "checkmark",
                              onYes: { Task { await run() } },
                              onDismissed: { confirm = false })
@@ -112,9 +112,9 @@ struct WeekPrepView: View {
 
     private var weekBar: some View {
         HStack(spacing: 10) {
-            iconButton("chevron.right", "الأسبوع السابق") { shift(-7) }
+            iconButton(Lang.en ? "chevron.left" : "chevron.right", tr("الأسبوع السابق", "Previous week")) { shift(-7) }
             VStack(spacing: 2) {
-                Text(weekInfo.map { "الأسبوع \(Fmt.n($0.week))" } ?? "خارج أسابيع الدراسة")
+                Text(weekInfo.map { tr("الأسبوع \(Fmt.n($0.week))", "Week \(Fmt.n($0.week))") } ?? tr("خارج أسابيع الدراسة", "Outside school weeks"))
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(Theme.fg)
                 Text(SchoolCalendar.weekTitle(for: sunday).sub)
@@ -122,7 +122,7 @@ struct WeekPrepView: View {
                     .foregroundColor(Theme.muted)
             }
             .frame(maxWidth: .infinity)
-            iconButton("chevron.left", "الأسبوع التالي") { shift(7) }
+            iconButton(Lang.en ? "chevron.right" : "chevron.left", tr("الأسبوع التالي", "Next week")) { shift(7) }
         }
     }
 
@@ -147,7 +147,7 @@ struct WeekPrepView: View {
         let list = m.lessons(for: c)
         return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("\(Weekdays.names[min(max(c.day, 0), 6)]) · الحصة \(Fmt.n(c.slot)) · \(c.className)")
+                Text(tr("\(Weekdays.names[min(max(c.day, 0), 6)]) · الحصة \(Fmt.n(c.slot)) · \(c.className)", "\(Weekdays.names[min(max(c.day, 0), 6)]) · Period \(Fmt.n(c.slot)) · \(c.className)"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(Theme.fg)
                 if c.state == "new" {
@@ -157,7 +157,7 @@ struct WeekPrepView: View {
                             Image(systemName: "list.bullet")
                                 .font(.system(size: 11, weight: .bold))
                                 .padding(.top, 2)
-                            Text(c.lesson.map { ((c.path ?? []) + [$0]).joined(separator: " · ") } ?? "اختيار الدرس")
+                            Text(c.lesson.map { ((c.path ?? []) + [$0]).joined(separator: " · ") } ?? tr("اختيار الدرس", "Choose lesson"))
                                 .font(.caption)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
@@ -169,7 +169,7 @@ struct WeekPrepView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!open || list.isEmpty || running)
-                    .accessibilityLabel("اختيار الدرس")
+                    .accessibilityLabel(tr("اختيار الدرس", "Choose lesson"))
                 }
                 Text(status(c, result))
                     .font(.caption2.weight(.semibold))
@@ -190,11 +190,11 @@ struct WeekPrepView: View {
     }
 
     private func status(_ c: Madrasati.PrepCard, _ r: String??) -> String {
-        if let r = r { return r ?? "تم التحضير" }
+        if let r = r { return r ?? tr("تم التحضير", "Prepared") }
         switch c.state {
-        case "prepared": return "مُعدّة"
-        case "closed": return "مضى وقتها"
-        default: return c.chain == nil ? "لا يوجد درس مقترح" : "بانتظار الإعداد"
+        case "prepared": return tr("مُعدّة", "Prepared")
+        case "closed": return tr("مضى وقتها", "Passed")
+        default: return c.chain == nil ? tr("لا يوجد درس مقترح", "No suggested lesson") : tr("بانتظار الإعداد", "Waiting to be prepared")
         }
     }
 
@@ -245,7 +245,7 @@ struct WeekPrepView: View {
                 results[c.id] = .some(nil)
                 done += 1
             } catch MadrasatiError.notLoggedIn {
-                results[c.id] = .some("انتهت جلسة مدرستي")
+                results[c.id] = .some(tr("انتهت جلسة مدرستي", "The Madrasati session has ended"))
                 break
             } catch {
                 results[c.id] = .some((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
@@ -253,6 +253,6 @@ struct WeekPrepView: View {
             progress += 1
         }
         running = false
-        message = "تم تحضير \(Fmt.n(done)) من \(Fmt.n(list.count))"
+        message = tr("تم تحضير \(Fmt.n(done)) من \(Fmt.n(list.count))", "Prepared \(Fmt.n(done)) of \(Fmt.n(list.count))")
     }
 }

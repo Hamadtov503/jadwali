@@ -16,9 +16,9 @@ struct SchoolCalendarView: View {
     private var events: [Event] {
         var list: [Event] = []
         for (i, s) in SchoolCalendar.semesters.enumerated() {
-            list.append(Event(name: "بداية \(s.name)", start: s.start, end: s.start,
+            list.append(Event(name: tr("بداية \(s.name)", "Start of \(s.name)"), start: s.start, end: s.start,
                               icon: "book.fill", color: Theme.green))
-            list.append(Event(name: i == SchoolCalendar.semesters.count - 1 ? "نهاية العام الدراسي" : "نهاية \(s.name)",
+            list.append(Event(name: i == SchoolCalendar.semesters.count - 1 ? tr("نهاية العام الدراسي", "End of the school year") : tr("نهاية \(s.name)", "End of \(s.name)"),
                               start: s.end, end: s.end, icon: "flag.checkered", color: Theme.deepBrown))
         }
         for h in SchoolCalendar.holidays {
@@ -47,11 +47,11 @@ struct SchoolCalendarView: View {
                 .padding(16)
             }
             .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle("التقويم الدراسي")
+            .navigationTitle(tr("التقويم الدراسي", "School calendar"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("تم") { dismiss() }
+                    Button(tr("تم", "Done")) { dismiss() }
                         .font(.body.weight(.semibold))
                 }
             }
@@ -76,7 +76,7 @@ struct SchoolCalendarView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundColor(Theme.muted)
                 if let w = SchoolCalendar.week(on: today) {
-                    Text("الأسبوع \(Fmt.n(w.number)) من \(Fmt.n(total))")
+                    Text(tr("الأسبوع \(Fmt.n(w.number)) من \(Fmt.n(total))", "Week \(Fmt.n(w.number)) of \(Fmt.n(total))"))
                         .font(.system(.title2, design: .rounded).weight(.bold))
                         .foregroundColor(Theme.fg)
                 } else if let h = SchoolCalendar.holiday(on: today) {
@@ -84,7 +84,7 @@ struct SchoolCalendarView: View {
                         .font(.system(.title2, design: .rounded).weight(.bold))
                         .foregroundColor(Theme.fg)
                 } else if !started {
-                    Text("يبدأ بعد \(Self.days(SchoolCalendar.daysBetween(today, s.start)))")
+                    Text(tr("يبدأ بعد \(Self.days(SchoolCalendar.daysBetween(today, s.start)))", "Starts in \(Self.days(SchoolCalendar.daysBetween(today, s.start)))"))
                         .font(.system(.title2, design: .rounded).weight(.bold))
                         .foregroundColor(Theme.fg)
                 }
@@ -97,15 +97,15 @@ struct SchoolCalendarView: View {
                 }
                 .frame(height: 8)
                 HStack(spacing: 10) {
-                    stat(Fmt.n(left), left == 1 ? "أسبوع باقٍ" : "أسابيع باقية")
-                    stat(Fmt.n(days), days == 1 ? "يوم دراسي باقٍ" : "أيام دراسية باقية")
-                    stat(Fmt.n(max(SchoolCalendar.daysBetween(today, s.end), 0)), "يومًا حتى نهاية الفصل")
+                    stat(Fmt.n(left), left == 1 ? tr("أسبوع باقٍ", "week left") : tr("أسابيع باقية", "weeks left"))
+                    stat(Fmt.n(days), days == 1 ? tr("يوم دراسي باقٍ", "school day left") : tr("أيام دراسية باقية", "school days left"))
+                    stat(Fmt.n(max(SchoolCalendar.daysBetween(today, s.end), 0)), tr("يومًا حتى نهاية الفصل", "days to the end of the semester"))
                 }
             }
             .padding(16)
             .card()
         } else {
-            Text("انتهى العام الدراسي")
+            Text(tr("انتهى العام الدراسي", "The school year has ended"))
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundColor(Theme.fg)
                 .frame(maxWidth: .infinity)
@@ -119,12 +119,12 @@ struct SchoolCalendarView: View {
         let today = Weekdays.calendar.startOfDay(for: Date())
         if let current = SchoolCalendar.holidays.first(where: { $0.contains(today) }) {
             let back = Weekdays.calendar.date(byAdding: .day, value: 1, to: current.end) ?? current.end
-            holidayCard(label: "أنت الآن في", name: current.name,
-                        detail: "العودة للدراسة بعد \(Self.days(SchoolCalendar.daysBetween(today, back)))",
+            holidayCard(label: tr("أنت الآن في", "You're now on"), name: current.name,
+                        detail: tr("العودة للدراسة بعد \(Self.days(SchoolCalendar.daysBetween(today, back)))", "Back to school in \(Self.days(SchoolCalendar.daysBetween(today, back)))"),
                         range: SchoolCalendar.rangeText(current))
         } else if let next = SchoolCalendar.holidays.first(where: { $0.start > today }) {
-            holidayCard(label: "الإجازة القادمة", name: next.name,
-                        detail: "بعد \(Self.days(SchoolCalendar.daysBetween(today, next.start))) · \(Self.days(SchoolCalendar.studyDaysLeft(from: today, to: Weekdays.calendar.date(byAdding: .day, value: -1, to: next.start) ?? next.start))) دراسة",
+            holidayCard(label: tr("الإجازة القادمة", "Next holiday"), name: next.name,
+                        detail: tr("بعد \(Self.days(SchoolCalendar.daysBetween(today, next.start))) · \(Self.days(SchoolCalendar.studyDaysLeft(from: today, to: Weekdays.calendar.date(byAdding: .day, value: -1, to: next.start) ?? next.start))) دراسة", "In \(Self.days(SchoolCalendar.daysBetween(today, next.start))) · \(Self.days(SchoolCalendar.studyDaysLeft(from: today, to: Weekdays.calendar.date(byAdding: .day, value: -1, to: next.start) ?? next.start))) of school"),
                         range: SchoolCalendar.rangeText(next))
         }
     }
@@ -181,9 +181,9 @@ struct SchoolCalendarView: View {
             ? SchoolCalendar.dayRange(e.start, e.start).components(separatedBy: " – ").last ?? ""
             : SchoolCalendar.dayRange(e.start, e.end)
         let status: String = {
-            if now { return "الآن" }
-            if past { return "انتهت" }
-            return "بعد \(Self.days(SchoolCalendar.daysBetween(today, e.start)))"
+            if now { return tr("الآن", "Now") }
+            if past { return tr("انتهت", "Over") }
+            return tr("بعد \(Self.days(SchoolCalendar.daysBetween(today, e.start)))", "In \(Self.days(SchoolCalendar.daysBetween(today, e.start)))")
         }()
         return HStack(spacing: 12) {
             Image(systemName: e.icon)
@@ -215,11 +215,11 @@ struct SchoolCalendarView: View {
     /// «يوم» «يومين» «٣ أيام» «١٢ يومًا»
     static func days(_ n: Int) -> String {
         switch n {
-        case ...0: return "اليوم"
-        case 1: return "يوم"
-        case 2: return "يومين"
-        case 3...10: return "\(Fmt.n(n)) أيام"
-        default: return "\(Fmt.n(n)) يومًا"
+        case ...0: return tr("اليوم", "Today")
+        case 1: return tr("يوم", "1 day")
+        case 2: return tr("يومين", "2 days")
+        case 3...10: return tr("\(Fmt.n(n)) أيام", "\(Fmt.n(n)) days")
+        default: return tr("\(Fmt.n(n)) يومًا", "\(Fmt.n(n)) days")
         }
     }
 }

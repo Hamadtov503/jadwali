@@ -35,10 +35,10 @@ struct PrintableTimetable: View {
         let name = (UserDefaults.standard.string(forKey: "userName") ?? "").trimmingCharacters(in: .whitespaces)
         let semester = SchoolCalendar.currentOrNextSemester(Date())?.name
         return HStack(alignment: .firstTextBaseline) {
-            Text("جدول الحصص الأسبوعي")
+            Text(tr("جدول الحصص الأسبوعي", "Weekly timetable"))
                 .font(.system(size: 26, weight: .bold))
             Spacer()
-            Text([name.isEmpty ? nil : "أ. \(name)", semester].compactMap { $0 }.joined(separator: " · "))
+            Text([name.isEmpty ? nil : tr("أ. \(name)", "\(name)"), semester].compactMap { $0 }.joined(separator: " · "))
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.gray)
         }
@@ -74,7 +74,7 @@ struct PrintableTimetable: View {
             ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
                 HStack(spacing: gap) {
                     VStack(spacing: 2) {
-                        Text("الحصة \(Fmt.n(i + 1))")
+                        Text(tr("الحصة \(Fmt.n(i + 1))", "Period \(Fmt.n(i + 1))"))
                             .font(.system(size: 13, weight: .bold))
                         Text(Fmt.range(slot.start, slot.end))
                             .font(.system(size: 10, weight: .medium))
@@ -89,7 +89,7 @@ struct PrintableTimetable: View {
                 if hasRest, i + 1 == settings.breakAfter, let b = settings.breakSlot() {
                     HStack {
                         Image(systemName: "cup.and.saucer.fill").font(.system(size: 11))
-                        Text("الفسحة").font(.system(size: 12, weight: .bold))
+                        Text(tr("الفسحة", "Break")).font(.system(size: 12, weight: .bold))
                         Spacer()
                         Text(Fmt.range(b.start, b.end)).font(.system(size: 11, weight: .medium))
                     }
@@ -126,7 +126,7 @@ struct PrintableTimetable: View {
                         switch col {
                         case .period(let p):
                             VStack(spacing: 2) {
-                                Text("الحصة \(Fmt.n(p))")
+                                Text(tr("الحصة \(Fmt.n(p))", "Period \(Fmt.n(p))"))
                                     .font(.system(size: 13, weight: .bold))
                                 if p <= slots.count {
                                     Text(Fmt.range(slots[p - 1].start, slots[p - 1].end))
@@ -232,7 +232,7 @@ enum TimetablePrinter {
                 ctx.beginPage()
                 image.draw(in: CGRect(origin: .zero, size: size))
             }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("جدول الحصص.pdf")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(tr("جدول الحصص.pdf", "Timetable.pdf"))
             try? pdf.write(to: url, options: .atomic)
             done(url)
         }

@@ -9,7 +9,7 @@ enum UserRole: String {
     /// الحالي من الإعدادات؛ الافتراضي معلم (المستخدمون قبل صفحات الترحيب كانوا معلمين).
     static var current: UserRole { UserRole(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .teacher }
 
-    var title: String { self == .student ? "طالب" : "معلم" }
+    var title: String { self == .student ? tr("طالب", "Student") : tr("معلم", "Teacher") }
     var icon: String { self == .student ? "graduationcap.fill" : "rectangle.inset.filled.and.person.filled" }
 
     /// أول تشغيل بعد التحديث: من عنده اسم أو جدول حقيقي لا تظهر له صفحات الترحيب، ويبقى معلمًا.
@@ -21,11 +21,12 @@ enum UserRole: String {
     }
 }
 
-/// صفحات الترحيب بعد شاشة البداية: الاسم ثم طالب أو معلم.
+/// صفحات الترحيب بعد شاشة البداية: اللغة، ثم الاسم، ثم طالب أو معلم.
 struct OnboardingView: View {
     var onDone: () -> Void
     @AppStorage("userName") private var userName = ""
     @AppStorage(UserRole.key) private var roleRaw = ""
+    @AppStorage(Lang.key) private var langRaw = AppLanguage.ar.rawValue
     @State private var page = 0
     @State private var forward = true
     @State private var name = ""
@@ -42,7 +43,11 @@ struct OnboardingView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                 ZStack {
-                    if page == 0 { namePage.transition(slide) } else { rolePage.transition(slide) }
+                    switch page {
+                    case 0: languagePage.transition(slide)
+                    case 1: namePage.transition(slide)
+                    default: rolePage.transition(slide)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
@@ -64,21 +69,21 @@ struct OnboardingView: View {
     private var topBar: some View {
         HStack {
             if page > 0 {
-                Button { go(to: 0) } label: {
-                    Image(systemName: "chevron.right")
+                Button { go(to: page - 1) } label: {
+                    Image(systemName: Lang.en ? "chevron.left" : "chevron.right")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(Theme.fg)
                         .frame(width: 42, height: 42)
                         .background(Circle().fill(Theme.surface2))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("رجوع")
+                .accessibilityLabel(tr("رجوع", "Back"))
             } else {
                 Color.clear.frame(width: 42, height: 42)
             }
             Spacer()
             HStack(spacing: 6) {
-                ForEach(0..<2, id: \.self) { i in
+                ForEach(0..<3, id: \.self) { i in
                     Capsule()
                         .fill(i == page ? Theme.deepBrown : Theme.surface2)
                         .frame(width: i == page ? 22 : 8, height: 8)
@@ -86,6 +91,33 @@ struct OnboardingView: View {
             }
             Spacer()
             Color.clear.frame(width: 42, height: 42)
+        }
+    }
+
+    private var languagePage: some View {
+        VStack(spacing: 24) {
+            Spacer(minLength: 20)
+            Image("Logo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 92, height: 92)
+                .padding(18)
+                .background(Circle().fill(Theme.deepBrown))
+            Text(tr("اللغة:", "Language:"))
+                .font(.custom("ArefRuqaa-Bold", size: 32))
+                .foregroundColor(Theme.burgundy)
+            HStack(spacing: 14) {
+                ForEach(AppLanguage.allCases, id: \.rawValue) { l in
+                    LanguageCard(language: l, selected: langRaw == l.rawValue) {
+                        Lang.set(l)
+                        langRaw = l.rawValue
+                        Store.shared.languageChanged()
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            Spacer()
+            Spacer()
         }
     }
 
@@ -98,17 +130,17 @@ struct OnboardingView: View {
                 .frame(width: 92, height: 92)
                 .padding(18)
                 .background(Circle().fill(Theme.deepBrown))
-            Text("أهلًا بك في جدولي")
+            Text(tr("أهلًا بك في جدولي", "Welcome to Jadwali"))
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(Theme.onBg)
-            Text("اسمك:")
+            Text(tr("اسمك:", "Your name:"))
                 .font(.custom("ArefRuqaa-Bold", size: 32))
                 .foregroundColor(Theme.burgundy)
             HStack(spacing: 12) {
                 Image(systemName: "person.fill")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(Theme.muted)
-                TextField("الاسم", text: $name)
+                TextField(tr("الاسم", "Name"), text: $name)
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                     .foregroundColor(Theme.fg)
                     .focused($nameFocused)
@@ -131,7 +163,7 @@ struct OnboardingView: View {
     private var rolePage: some View {
         VStack(spacing: 24) {
             Spacer(minLength: 20)
-            Text("وظيفتك:")
+            Text(tr("وظيفتك:", "You are a:"))
                 .font(.custom("ArefRuqaa-Bold", size: 32))
                 .foregroundColor(Theme.burgundy)
                 .lineLimit(1)
@@ -154,11 +186,11 @@ struct OnboardingView: View {
     }
 
     private var bottomButton: some View {
-        let enabled = page == 0 ? !trimmedName.isEmpty : role != nil
+        let enabled = page == 0 ? true : (page == 1 ? !trimmedName.isEmpty : role != nil)
         return Button(action: next) {
             HStack(spacing: 8) {
-                Text(page == 0 ? "التالي" : "ابدأ")
-                Image(systemName: page == 0 ? "chevron.left" : "checkmark")
+                Text(page < 2 ? tr("التالي", "Next") : tr("ابدأ", "Start"))
+                Image(systemName: page < 2 ? (Lang.en ? "chevron.right" : "chevron.left") : "checkmark")
             }
             .font(.system(.headline, design: .rounded))
             .foregroundColor(.white)
@@ -181,8 +213,11 @@ struct OnboardingView: View {
 
     private func next() {
         if page == 0 {
-            guard !trimmedName.isEmpty else { return }
+            Lang.set(Lang.current)   // العربية إن لم يُغيَّر الاختيار
             go(to: 1)
+        } else if page == 1 {
+            guard !trimmedName.isEmpty else { return }
+            go(to: 2)
         } else if let r = role {
             userName = trimmedName
             roleRaw = r.rawValue
@@ -226,6 +261,45 @@ struct RoleCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(role.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// بطاقة «العربية» / «English» بنفس شكل بطاقتي «طالب» و«معلم».
+/// اسم كل لغة يُكتب بلغته دائمًا.
+struct LanguageCard: View {
+    let language: AppLanguage
+    let selected: Bool
+    var compact = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: compact ? 8 : 14) {
+                Text(language == .ar ? "ع" : "En")
+                    .font(.system(size: compact ? 24 : 40, weight: .bold, design: .rounded))
+                    .foregroundColor(selected ? .white : Theme.deepBrown)
+                    .frame(height: compact ? 30 : 50)
+                Text(language.title)
+                    .font(.system(compact ? .headline : .title3, design: .rounded).weight(.bold))
+                    .foregroundColor(selected ? .white : Theme.fg)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: compact ? 96 : 170)
+            .background(RoundedRectangle(cornerRadius: compact ? 16 : 22, style: .continuous)
+                .fill(selected ? Theme.deepBrown : Theme.surface))
+            .overlay(alignment: .topLeading) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: compact ? 16 : 22))
+                        .foregroundColor(.white)
+                        .padding(compact ? 8 : 12)
+                }
+            }
+            .shadow(color: Color.black.opacity(selected ? 0.14 : 0.05), radius: 10, x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(language.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

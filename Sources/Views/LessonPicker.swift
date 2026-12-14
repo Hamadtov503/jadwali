@@ -24,7 +24,7 @@ struct LessonPicker: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("اختيار الدرس")
+                Text(tr("اختيار الدرس", "Choose lesson"))
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(Theme.fg)
                 Spacer()
@@ -36,13 +36,13 @@ struct LessonPicker: View {
                         .background(Circle().fill(Theme.surface2))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("إغلاق")
+                .accessibilityLabel(tr("إغلاق", "Close"))
             }
             .padding(16)
 
             if lessons.isEmpty {
                 Spacer()
-                Text("لا توجد دروس لهذه المادة")
+                Text(tr("لا توجد دروس لهذه المادة", "No lessons for this subject"))
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(Theme.muted)
                 Spacer()

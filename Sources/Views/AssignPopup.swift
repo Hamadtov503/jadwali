@@ -41,7 +41,7 @@ struct AssignPopup: View {
                     Button { close { onSettings() } } label: {
                         HStack {
                             Image(systemName: "gearshape")
-                            Text("أضف الفصول من الإعدادات")
+                            Text(tr("أضف الفصول من الإعدادات", "Add classes in Settings"))
                         }
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(.white)
@@ -53,7 +53,7 @@ struct AssignPopup: View {
                 } else {
                     if subjects.count > 1 {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("المادة")
+                            Text(tr("المادة", "Subject"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundColor(Theme.muted)
                             SimpleGrid(items: subjects, columns: 2) { name in
@@ -64,7 +64,7 @@ struct AssignPopup: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         if subjects.count > 1 {
-                            Text("الفصل")
+                            Text(tr("الفصل", "Class"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundColor(Theme.muted)
                         }
@@ -84,7 +84,7 @@ struct AssignPopup: View {
                         Button {
                             close { quietly { store.delete(e.id) } }
                         } label: {
-                            Label("إفراغ الحصة", systemImage: "trash")
+                            Label(tr("إفراغ الحصة", "Clear period"), systemImage: "trash")
                                 .font(.subheadline.weight(.medium))
                                 .foregroundColor(.red)
                                 .frame(maxWidth: .infinity)
@@ -93,7 +93,7 @@ struct AssignPopup: View {
                         }
                         .buttonStyle(.plain)
                         Button { close { onDetails(e) } } label: {
-                            Label("التفاصيل", systemImage: "square.and.pencil")
+                            Label(tr("التفاصيل", "Details"), systemImage: "square.and.pencil")
                                 .font(.subheadline.weight(.medium))
                                 .foregroundColor(Theme.fg)
                                 .frame(maxWidth: .infinity)
@@ -122,7 +122,7 @@ struct AssignPopup: View {
         let slot = target.period <= slots.count ? slots[target.period - 1] : (start: 0, end: 0)
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(Weekdays.names[target.day]) · الحصة \(Fmt.n(target.period))")
+                Text(tr("\(Weekdays.names[target.day]) · الحصة \(Fmt.n(target.period))", "\(Weekdays.names[target.day]) · Period \(Fmt.n(target.period))"))
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(Theme.fg)
                 Text(Fmt.range(slot.start, slot.end))
@@ -138,7 +138,7 @@ struct AssignPopup: View {
                     .background(Circle().fill(Theme.surface2))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("إغلاق")
+            .accessibilityLabel(tr("إغلاق", "Close"))
         }
     }
 
@@ -214,7 +214,7 @@ struct ConfirmPopup: View {
                     .foregroundColor(Theme.fg)
                 HStack(spacing: 10) {
                     Button { close { onYes() } } label: {
-                        Text("نعم")
+                        Text(tr("نعم", "Yes"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(Theme.fg)
                             .frame(maxWidth: .infinity)
@@ -223,7 +223,7 @@ struct ConfirmPopup: View {
                     }
                     .buttonStyle(.plain)
                     Button { close(nil) } label: {
-                        Text("لا")
+                        Text(tr("لا", "No"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(Theme.fg)
                             .frame(maxWidth: .infinity)
@@ -253,8 +253,8 @@ struct PrintChoicePopup: View {
     var body: some View {
         PopupShell(onDismissed: onDismissed) { close in
             HStack(spacing: 12) {
-                option(icon: "rectangle", label: "أفقي", landscape: true, close: close)
-                option(icon: "rectangle.portrait", label: "عمودي", landscape: false, close: close)
+                option(icon: "rectangle", label: tr("أفقي", "Landscape"), landscape: true, close: close)
+                option(icon: "rectangle.portrait", label: tr("عمودي", "Portrait"), landscape: false, close: close)
             }
             .padding(20)
             .background(
@@ -299,11 +299,11 @@ struct SaveOptionsPopup: View {
                     PagePreview(landscape: landscape, width: landscape ? 260 : 170)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("معاينة الصفحة")
+                .accessibilityLabel(tr("معاينة الصفحة", "Page preview"))
 
                 HStack(spacing: 28) {
-                    action(icon: "photo.fill", label: "حفظ صورة في الصور") { close { onImage() } }
-                    action(icon: "doc.fill", label: "حفظ PDF في الملفات") { close { onPDF() } }
+                    action(icon: "photo.fill", label: tr("حفظ صورة في الصور", "Save image to Photos")) { close { onImage() } }
+                    action(icon: "doc.fill", label: tr("حفظ PDF في الملفات", "Save PDF to Files")) { close { onPDF() } }
                 }
             }
             .padding(20)
@@ -330,7 +330,7 @@ struct SaveOptionsPopup: View {
                 }
                 .buttonStyle(.plain)
                 .padding(16)
-                .accessibilityLabel("إغلاق")
+                .accessibilityLabel(tr("إغلاق", "Close"))
             }
         }
     }
@@ -361,7 +361,7 @@ struct MessagePopup: View {
                     .foregroundColor(Theme.fg)
                     .multilineTextAlignment(.center)
                 Button { close(nil) } label: {
-                    Text("حسنًا")
+                    Text(tr("حسنًا", "OK"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(Theme.fg)
                         .frame(maxWidth: .infinity)

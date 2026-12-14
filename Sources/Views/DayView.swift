@@ -92,7 +92,7 @@ struct DayView: View {
                                 .background(Circle().fill(Theme.surface2))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("التقويم الدراسي")
+                        .accessibilityLabel(tr("التقويم الدراسي", "School calendar"))
                         if isTeacher {
                         Button(action: onAttendance) {
                             // الشعار بخلفية شفافة، على دائرة بلون الزرين بجانبه.
@@ -104,7 +104,7 @@ struct DayView: View {
                                 .background(Circle().fill(Theme.surface2))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("مدرستي")
+                        .accessibilityLabel(tr("مدرستي", "Madrasati"))
                         }
                         Button { withAnimation(.easeInOut(duration: 0.2)) { store.togglePauseToday() } } label: {
                             Image(systemName: store.settings.isPaused ? "bell.slash.fill" : "bell.fill")
@@ -114,7 +114,7 @@ struct DayView: View {
                                 .background(Circle().fill(store.settings.isPaused ? Color.red : Theme.surface2))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(store.settings.isPaused ? "إلغاء الغياب" : "غياب اليوم")
+                        .accessibilityLabel(store.settings.isPaused ? tr("إلغاء الغياب", "Cancel absence") : tr("غياب اليوم", "Absent today"))
                     }
                     ZStack {
                         DayStrip(selectedDay: dayBinding, today: today, ref: refDate)
@@ -134,7 +134,7 @@ struct DayView: View {
                             Image(systemName: "cup.and.saucer.fill")
                                 .font(.system(size: 38))
                                 .foregroundColor(Theme.orange)
-                            Text(isToday ? "راحة اليوم" : "راحة")
+                            Text(isToday ? tr("راحة اليوم", "Day off today") : tr("راحة", "Day off"))
                                 .font(.system(.title3, design: .rounded).weight(.semibold))
                                 .foregroundColor(Theme.fg)
                         }
@@ -161,7 +161,7 @@ struct DayView: View {
                             Image(systemName: "sun.max.fill")
                                 .font(.system(size: 40))
                                 .foregroundColor(Theme.orange)
-                            Text("إجازة نهاية الأسبوع")
+                            Text(tr("إجازة نهاية الأسبوع", "Weekend"))
                                 .font(.system(.title3, design: .rounded).weight(.semibold))
                                 .foregroundColor(Theme.fg)
                         }
@@ -172,7 +172,7 @@ struct DayView: View {
                     SummaryCard(items: items, isToday: isToday, now: now, day: selectedDay)
 
                     if items.isEmpty {
-                        Text(isToday ? "لا توجد حصص اليوم" : "لا توجد حصص يوم \(Weekdays.names[selectedDay])")
+                        Text(isToday ? tr("لا توجد حصص اليوم", "No lessons today") : tr("لا توجد حصص يوم \(Weekdays.names[selectedDay])", "No lessons on \(Weekdays.names[selectedDay])"))
                             .font(.system(.headline, design: .rounded))
                             .foregroundColor(Theme.muted)
                             .frame(maxWidth: .infinity)
@@ -187,14 +187,14 @@ struct DayView: View {
                                 if isToday && isTeacher && !store.isExample {
                                     Button { onLesson(item) } label: { row }
                                         .buttonStyle(.plain)
-                                        .accessibilityHint("تحضير الحصة في مدرستي")
+                                        .accessibilityHint(tr("تحضير الحصة في مدرستي", "Take attendance in Madrasati"))
                                 } else {
                                     row
                                 }
                             }
                             if isToday && isTeacher && !store.isExample, let last = items.map(\.end).max(), now >= last {
                                 Button(action: onSendAbsences) {
-                                    Label(WeCan.sentToday() ? "تم إرسال الغياب · إعادة الإرسال" : "إرسال الغياب إلى WE CAN",
+                                    Label(WeCan.sentToday() ? tr("تم إرسال الغياب · إعادة الإرسال", "Absences sent · Send again") : tr("إرسال الغياب إلى WE CAN", "Send absences to WE CAN"),
                                           systemImage: WeCan.sentToday() ? "checkmark.circle.fill" : "paperplane.fill")
                                         .font(.system(.headline, design: .rounded))
                                         .foregroundColor(.white)
@@ -300,25 +300,25 @@ struct SummaryCard: View {
 
     private var lines: (label: String, title: String, detail: String) {
         guard let first = items.first, let last = items.last else {
-            return (isToday ? "اليوم" : Weekdays.names[day], "لا توجد حصص", "")
+            return (isToday ? tr("اليوم", "Today") : Weekdays.names[day], tr("لا توجد حصص", "No lessons"), "")
         }
         guard isToday else {
-            return (Weekdays.names[day], "الحصة الأولى: \(first.title)",
-                    "من \(Fmt.time(first.start)) إلى \(Fmt.time(last.end))")
+            return (Weekdays.names[day], tr("الحصة الأولى: \(first.title)", "First lesson: \(first.title)"),
+                    tr("من \(Fmt.time(first.start)) إلى \(Fmt.time(last.end))", "From \(Fmt.time(first.start)) to \(Fmt.time(last.end))"))
         }
         let current = items.first { $0.start <= now && now < $0.end }
         let next = items.first { $0.start > now }
         if let c = current {
-            var detail = "تنتهي بعد \(Fmt.duration(c.end - now))"
-            if let n = next { detail += " · تليها \(n.title)" }
-            return ("الحصة الحالية", c.title, detail)
+            var detail = tr("تنتهي بعد \(Fmt.duration(c.end - now))", "Ends in \(Fmt.duration(c.end - now))")
+            if let n = next { detail += tr(" · تليها \(n.title)", " · then \(n.title)") }
+            return (tr("الحصة الحالية", "Current lesson"), c.title, detail)
         }
         if let n = next {
-            var detail = "تبدأ بعد \(Fmt.duration(n.start - now)) · \(Fmt.time(n.start))"
+            var detail = tr("تبدأ بعد \(Fmt.duration(n.start - now)) · \(Fmt.time(n.start))", "Starts in \(Fmt.duration(n.start - now)) · \(Fmt.time(n.start))")
             if !n.room.isEmpty { detail += " · \(n.room)" }
-            return ("الحصة التالية", n.title, detail)
+            return (tr("الحصة التالية", "Next lesson"), n.title, detail)
         }
-        return ("اليوم", "انتهت حصص اليوم", "انتهت آخر حصة الساعة \(Fmt.time(last.end))")
+        return (tr("اليوم", "Today"), tr("انتهت حصص اليوم", "Today's lessons are over"), tr("انتهت آخر حصة الساعة \(Fmt.time(last.end))", "The last lesson ended at \(Fmt.time(last.end))"))
     }
 
     var body: some View {
@@ -347,7 +347,7 @@ struct SummaryCard: View {
                 Text(Fmt.n(items.count))
                     .font(.system(.title2, design: .rounded).weight(.bold).monospacedDigit())
                     .foregroundColor(Theme.fg)
-                Text(items.count == 1 ? "حصة" : "حصص")
+                Text(items.count == 1 ? tr("حصة", "lesson") : tr("حصص", "lessons"))
                     .font(.caption)
                     .foregroundColor(Theme.muted)
             }
@@ -388,7 +388,7 @@ struct RowLayout<Badge: View, Content: View>: View {
 
 struct NowTag: View {
     var body: some View {
-        Text("الآن")
+        Text(tr("الآن", "Now"))
             .font(.caption2.weight(.bold))
             .foregroundColor(.white)
             .padding(.horizontal, 8)
@@ -483,12 +483,12 @@ struct AlertBanners: View {
             VStack(spacing: 8) {
                 if let c = ending {
                     banner(icon: "hourglass.bottomhalf.filled",
-                           text: "تنتهي حصتك مع \(c.title) بعد \(Self.minutes(c.end - now))",
+                           text: tr("تنتهي حصتك مع \(c.title) بعد \(Self.minutes(c.end - now))", "Your \(c.title) lesson ends in \(Self.minutes(c.end - now))"),
                            color: c.color)
                 }
                 if let n = starting {
                     banner(icon: "bell.fill",
-                           text: "تبدأ حصتك مع \(n.title) بعد \(Self.minutes(n.start - now))",
+                           text: tr("تبدأ حصتك مع \(n.title) بعد \(Self.minutes(n.start - now))", "Your \(n.title) lesson starts in \(Self.minutes(n.start - now))"),
                            color: n.color)
                 }
             }
@@ -513,11 +513,11 @@ struct AlertBanners: View {
 
     static func minutes(_ m: Int) -> String {
         switch m {
-        case ...0: return "أقل من دقيقة"
-        case 1: return "دقيقة"
-        case 2: return "دقيقتين"
-        case 3...10: return "\(Fmt.n(m)) دقائق"
-        default: return "\(Fmt.n(m)) دقيقة"
+        case ...0: return tr("أقل من دقيقة", "less than a minute")
+        case 1: return tr("دقيقة", "1 minute")
+        case 2: return tr("دقيقتين", "2 minutes")
+        case 3...10: return tr("\(Fmt.n(m)) دقائق", "\(Fmt.n(m)) minutes")
+        default: return tr("\(Fmt.n(m)) دقيقة", "\(Fmt.n(m)) minutes")
         }
     }
 }

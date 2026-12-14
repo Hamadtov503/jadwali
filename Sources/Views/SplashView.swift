@@ -4,6 +4,8 @@ import SwiftUI
 struct LaunchContainer: View {
     @State private var showSplash = true
     @State private var showOnboarding: Bool
+    /// لغة التطبيق: تغيّرها يعيد بناء الشاشات بالنصوص والاتجاه الجديدين.
+    @AppStorage(Lang.key) private var langRaw = AppLanguage.ar.rawValue
 
     init() {
         UserRole.migrateExistingUser()
@@ -13,6 +15,7 @@ struct LaunchContainer: View {
     var body: some View {
         ZStack {
             RootView()
+                .id(langRaw)
             if showOnboarding {
                 OnboardingView {
                     withAnimation(.easeOut(duration: 0.35)) { showOnboarding = false }
@@ -26,6 +29,8 @@ struct LaunchContainer: View {
                     .zIndex(2)
             }
         }
+        .environment(\.locale, Fmt.locale)
+        .modifier(AppDirection(lang: langRaw))
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
                 withAnimation(.easeOut(duration: 0.45)) { showSplash = false }
@@ -48,7 +53,7 @@ struct SplashView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: 130, height: 130)
-            Text("جدولي")
+            Text(tr("جدولي", "Jadwali"))
                 .font(.system(size: 34, weight: .bold))
                 .foregroundColor(.white)
                 .fixedSize()

@@ -41,23 +41,23 @@ final class Notifier {
                     let prevEndsHere = i > 0 && sorted[i - 1].end == item.start
                     if !(prevEndsHere && settings.notifyEnd) {
                         events.append(Event(weekday: day, minute: item.start - lead,
-                                            title: "تبدأ حصتك بعد \(Fmt.n(lead)) دقائق",
+                                            title: tr("تبدأ حصتك بعد \(Fmt.n(lead)) دقائق", "Your lesson starts in \(Fmt.n(lead)) minutes"),
                                             body: describe(item)))
                     }
                 }
                 if attendance {
                     events.append(Event(weekday: day, minute: item.start + 1,
-                                        title: "حان وقت أخذ الغياب للطلاب",
+                                        title: tr("حان وقت أخذ الغياب للطلاب", "Time to take attendance"),
                                         body: describe(item)))
                 }
                 if settings.notifyEnd {
                     if backToBack, let n = next, settings.notifyStart {
                         events.append(Event(weekday: day, minute: item.end - lead,
-                                            title: "تنتهي حصتك بعد \(Fmt.n(lead)) دقائق",
-                                            body: "\(item.title)، وتليها \(describe(n))"))
+                                            title: tr("تنتهي حصتك بعد \(Fmt.n(lead)) دقائق", "Your lesson ends in \(Fmt.n(lead)) minutes"),
+                                            body: tr("\(item.title)، وتليها \(describe(n))", "\(item.title), followed by \(describe(n))")))
                     } else {
                         events.append(Event(weekday: day, minute: item.end - lead,
-                                            title: "تنتهي حصتك بعد \(Fmt.n(lead)) دقائق",
+                                            title: tr("تنتهي حصتك بعد \(Fmt.n(lead)) دقائق", "Your lesson ends in \(Fmt.n(lead)) minutes"),
                                             body: item.title))
                     }
                 }
@@ -92,7 +92,7 @@ final class Notifier {
 
     private func describe(_ item: ClassItem) -> String {
         var parts = [item.title]
-        if let p = item.period { parts.append("الحصة \(Fmt.n(p))") }
+        if let p = item.period { parts.append(tr("الحصة \(Fmt.n(p))", "Period \(Fmt.n(p))")) }
         if !item.room.isEmpty { parts.append(item.room) }
         return parts.joined(separator: " · ")
     }

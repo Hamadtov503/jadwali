@@ -243,15 +243,19 @@ func SectionTitle(_ title: String) -> some View {
         .textCase(nil)
 }
 
-/// يضبط اتجاه الكتابة فقط إذا اختلف عن اتجاه iOS نفسه.
+/// يضبط اتجاه الكتابة (اتجاه لغة التطبيق) فقط إذا اختلف عن اتجاه iOS نفسه.
 /// فرض الاتجاه الذي يستخدمه iOS أصلًا يجعل SwiftUI تقلب ما يرسمه iOS (القوائم والنوافذ) مرة ثانية فتنعكس حروفها.
+/// بعد تغيير اللغة يبقى iOS على الاتجاه القديم حتى التشغيل التالي، فيُفرض اتجاه اللغة الجديدة حتى ذلك.
 struct AppDirection: ViewModifier {
+    /// اللغة الحالية: تغيّرها يعيد حساب الاتجاه.
+    var lang = Lang.current.rawValue
+
     @ViewBuilder
     func body(content: Content) -> some View {
-        if UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft {
+        if UIApplication.shared.userInterfaceLayoutDirection == Lang.direction {
             content
         } else {
-            content.environment(\.layoutDirection, .rightToLeft)   // RTL-OK: يُفرض فقط إذا كان iOS باتجاه آخر
+            content.environment(\.layoutDirection, Lang.en ? .leftToRight : .rightToLeft)   // RTL-OK: يُفرض فقط إذا كان iOS باتجاه آخر
         }
     }
 }

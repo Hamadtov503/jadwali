@@ -20,19 +20,19 @@ struct EditorView: View {
         NavigationView {
             Form {
  Group {
-                Section(header: SectionTitle("المادة")) {
+                Section(header: SectionTitle(tr("المادة", "Subject"))) {
                     if !store.settings.subjects.isEmpty {
                         SimpleGrid(items: store.settings.subjects, columns: 2) { name in
                             Chip(title: name, selected: item.subject == name) { item.subject = name }
                         }
                         .padding(.vertical, 6)
                     }
-                    TextField("المادة", text: $item.subject.arabicDigits)
+                    TextField(tr("المادة", "Subject"), text: $item.subject.arabicDigits)
                         .focused($subjectFocused)
                 }
 
                 if !store.settings.classes.isEmpty {
-                    Section(header: SectionTitle("الفصل")) {
+                    Section(header: SectionTitle(tr("الفصل", "Class"))) {
                         SimpleGrid(items: store.settings.classes, columns: 3) { c in
                                 Chip(title: c.name, color: c.color, selected: item.classID == c.id) {
                                     if item.classID == c.id {
@@ -49,7 +49,7 @@ struct EditorView: View {
                     }
                 }
 
-                Section(header: SectionTitle("اليوم")) {
+                Section(header: SectionTitle(tr("اليوم", "Today"))) {
                     SimpleGrid(items: dayChoices, columns: 4) { d in
                         Chip(title: Weekdays.names[d], selected: item.weekday == d) {
                             item.weekday = d
@@ -59,10 +59,10 @@ struct EditorView: View {
                     .padding(.vertical, 6)
                 }
 
-                Section(header: SectionTitle("الحصة")) {
+                Section(header: SectionTitle(tr("الحصة", "Period"))) {
                     SimpleGrid(items: Array(1...max(slots.count, 1)) + [0], columns: 2) { n in
                         if n == 0 {
-                            Chip(title: "وقت مخصص", selected: item.period == nil) { setPeriod(0) }
+                            Chip(title: tr("وقت مخصص", "Custom time"), selected: item.period == nil) { setPeriod(0) }
                         } else if n <= slots.count {
                             Chip(title: "\(Fmt.n(n)) · \(Fmt.range(slots[n - 1].start, slots[n - 1].end))",
                                  selected: item.period == n) { setPeriod(n) }
@@ -71,21 +71,21 @@ struct EditorView: View {
                     .padding(.vertical, 6)
                     if item.period == nil {
                         Stepper(value: startMinutes, in: 0...(23 * 60 + 55), step: 5) {
-                            HStack { Text("من"); Spacer(); Text(Fmt.time(item.start)).foregroundColor(Theme.muted) }
+                            HStack { Text(tr("من", "From")); Spacer(); Text(Fmt.time(item.start)).foregroundColor(Theme.muted) }
                         }
                         Stepper(value: endMinutes, in: 5...(23 * 60 + 59), step: 5) {
-                            HStack { Text("إلى"); Spacer(); Text(Fmt.time(item.end)).foregroundColor(Theme.muted) }
+                            HStack { Text(tr("إلى", "To")); Spacer(); Text(Fmt.time(item.end)).foregroundColor(Theme.muted) }
                         }
                     }
                 }
 
                 Section {
-                    TextField("القاعة", text: $item.room.arabicDigits)
+                    TextField(tr("القاعة", "Room"), text: $item.room.arabicDigits)
                         .focused($roomFocused)
                 }
 
                 if item.classID == nil {
-                    Section(header: SectionTitle("اللون")) {
+                    Section(header: SectionTitle(tr("اللون", "Color"))) {
                         ColorGrid(selection: $item.color)
                     }
                 }
@@ -99,7 +99,7 @@ struct EditorView: View {
                 if !isNew {
                     Section {
                         Button(role: .destructive) { confirmDelete = true } label: {
-                            Text("حذف الحصة")
+                            Text(tr("حذف الحصة", "Delete lesson"))
                         }
                     }
                 }
@@ -107,22 +107,22 @@ struct EditorView: View {
             .listRowBackground(Theme.surface)
             }
             .appFormBackground()
-            .navigationTitle(isNew ? "حصة جديدة" : "تعديل الحصة")
+            .navigationTitle(isNew ? tr("حصة جديدة", "New lesson") : tr("تعديل الحصة", "Edit lesson"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("حفظ", action: save)
+                    Button(tr("حفظ", "Save"), action: save)
                         .font(.body.weight(.semibold))
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("إلغاء") { dismiss() }
+                    Button(tr("إلغاء", "Cancel")) { dismiss() }
                 }
             }
         }
         .navigationViewStyle(.stack)
         .overlay(alignment: .center) {
             if confirmDelete {
-                ConfirmPopup(title: "حذف الحصة؟",
+                ConfirmPopup(title: tr("حذف الحصة؟", "Delete the lesson?"),
                              onYes: {
                                  store.delete(item.id)
                                  dismiss()
@@ -212,16 +212,16 @@ struct EditorView: View {
         item.room = item.room.trimmingCharacters(in: .whitespacesAndNewlines)
         item.teacher = item.teacher.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !item.subject.isEmpty || item.classID != nil else {
-            errorText = "اكتب اسم المادة."
+            errorText = tr("اكتب اسم المادة.", "Enter the subject name.")
             subjectFocused = true
             return
         }
         guard item.end > item.start else {
-            errorText = "يجب أن يكون وقت النهاية بعد وقت البداية."
+            errorText = tr("يجب أن يكون وقت النهاية بعد وقت البداية.", "The end time must be after the start time.")
             return
         }
         if !store.isExample, let other = store.conflict(with: item) {
-            errorText = "يتعارض هذا الوقت مع حصة \(other.title) (\(Fmt.range(other.start, other.end)))."
+            errorText = tr("يتعارض هذا الوقت مع حصة \(other.title) (\(Fmt.range(other.start, other.end))).", "This time overlaps \(other.title) (\(Fmt.range(other.start, other.end))).")
             return
         }
         store.upsert(item)

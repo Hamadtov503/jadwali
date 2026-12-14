@@ -36,9 +36,9 @@ enum MadrasatiError: LocalizedError {
     case notLoggedIn, noSchool, timeout, failed(String)
     var errorDescription: String? {
         switch self {
-        case .notLoggedIn: return "سجّل الدخول إلى مدرستي أولًا."
-        case .noSchool: return "لم أجد جدولك في حساب مدرستي. تأكد أن الحساب بدور المعلم ثم أعد المزامنة."
-        case .timeout: return "تأخرت مدرستي في الاستجابة."
+        case .notLoggedIn: return tr("سجّل الدخول إلى مدرستي أولًا.", "Sign in to Madrasati first.")
+        case .noSchool: return tr("لم أجد جدولك في حساب مدرستي. تأكد أن الحساب بدور المعلم ثم أعد المزامنة.", "Your timetable wasn't found in Madrasati. Make sure the account is in the teacher role, then sync again.")
+        case .timeout: return tr("تأخرت مدرستي في الاستجابة.", "Madrasati took too long to respond.")
         case .failed(let m): return m
         }
     }
@@ -556,7 +556,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return JSON.stringify(out);
         """)
         guard let list = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String], list.count == dates.count else {
-            throw MadrasatiError.failed("رد غير متوقع من مدرستي.")
+            throw MadrasatiError.failed(tr("رد غير متوقع من مدرستي.", "Unexpected response from Madrasati."))
         }
         note("GetCal لـ\(dates.count) أيام معًا")
         return try list.map { try parseGetCal($0) }
@@ -590,11 +590,11 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     private func parseGetCal(_ raw: String) throws -> (vacation: Bool, rows: [[String: Any]]) {
         guard let outer = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
-              let text = outer["text"] as? String else { throw MadrasatiError.failed("رد غير متوقع من مدرستي.") }
+              let text = outer["text"] as? String else { throw MadrasatiError.failed(tr("رد غير متوقع من مدرستي.", "Unexpected response from Madrasati.")) }
         if let status = outer["status"] as? Int, status == 401 || status == 302 { throw MadrasatiError.notLoggedIn }
         guard let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else {
             if text.contains("<html") { throw MadrasatiError.notLoggedIn }
-            throw MadrasatiError.failed("رد الجدول ليس بالصيغة المتوقعة.")
+            throw MadrasatiError.failed(tr("رد الجدول ليس بالصيغة المتوقعة.", "The timetable response isn't in the expected format."))
         }
         // IsVacation يصل نصًّا «Yes» / «No».
         if let v = Self.find("IsVacation", in: obj),
@@ -695,7 +695,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     /// يفتح صفحة التحضير الأصلية ويقرأ الطلاب منها.
     func openLecture(_ l: MLesson) async throws -> PageInfo {
-        guard let url = lectureURL(l) else { throw MadrasatiError.failed("حدّث حصص اليوم من مدرستي ثم افتح الحصة.") }
+        guard let url = lectureURL(l) else { throw MadrasatiError.failed(tr("حدّث حصص اليوم من مدرستي ثم افتح الحصة.", "Update today's lessons from Madrasati, then open the lesson.")) }
         try await load(url)
         await waitForRows()
         let raw = try await js("""
@@ -729,7 +729,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         """)
         note("صفحة التحضير \(l.className) الحصة \(l.slot): \(raw)")
         guard let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else {
-            throw MadrasatiError.failed("تعذّرت قراءة صفحة التحضير.")
+            throw MadrasatiError.failed(tr("تعذّرت قراءة صفحة التحضير.", "Couldn't read the attendance page."))
         }
         let students = ((obj["students"] as? [[String: Any]]) ?? []).map {
             MStudent(index: ($0["index"] as? Int) ?? 0,
@@ -1096,7 +1096,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         """)
         note("إعداد الدرس: الحساب بدور وليّ الأمر؛ الانتقال لدور المعلم \(href.isEmpty ? "تعذّر" : "")")
         guard !href.isEmpty, let u = URL(string: href, relativeTo: Self.base) else {
-            throw MadrasatiError.failed("الحساب في مدرستي بدور وليّ الأمر؛ افتح «الصفحة الرئيسية» للمدرسة بدور المعلم ثم أعد المحاولة")
+            throw MadrasatiError.failed(tr("الحساب في مدرستي بدور وليّ الأمر؛ افتح «الصفحة الرئيسية» للمدرسة بدور المعلم ثم أعد المحاولة", "The Madrasati account is in the parent role; open the school's home page in the teacher role, then try again"))
         }
         try await load(u)
     }
@@ -1112,13 +1112,13 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// يفتح «إعداد الدرس» لحصة اليوم: يقرأ بطاقتها من خطة أسبوعها (اليوم ورقم الحصة والفصل)،
     /// فإن كانت بانتظار الإعداد فتح صفحة الإعداد لها وحدها، وإن كانت مُعدّة فتح صفحة «إدارة الحصص».
     func openPrep(_ l: MLesson) async throws -> PrepState {
-        guard let date = Self.lessonDate(l) else { throw MadrasatiError.failed("رابط الحصة غير صالح.") }
+        guard let date = Self.lessonDate(l) else { throw MadrasatiError.failed(tr("رابط الحصة غير صالح.", "The lesson link isn't valid.")) }
         if schoolIdEnc == nil { schoolIdEnc = l.schoolIdDec }
         let cards = try await planWeek(of: date)
         let day = Weekdays.weekday(of: date)
         let same = cards.filter { $0.day == day && $0.slot == l.slot }
         guard let card = same.first(where: { $0.classId == l.classRoomId }) ?? same.first else {
-            return .unavailable("لم أجد الحصة في الجدول الأسبوعي")
+            return .unavailable(tr("لم أجد الحصة في الجدول الأسبوعي", "The lesson wasn't found in the weekly timetable"))
         }
         plannedPick = card
         switch card.state {
@@ -1132,9 +1132,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                 return .prepared
             }
         default:
-            return .unavailable("لا يمكن إعداد درس لحصة مضى وقتها")
+            return .unavailable(tr("لا يمكن إعداد درس لحصة مضى وقتها", "A lesson that has passed can't be prepared"))
         }
-        return .unavailable("تعذّر فتح إعداد الدرس")
+        return .unavailable(tr("تعذّر فتح إعداد الدرس", "Couldn't open lesson preparation"))
     }
 
     /// يرسل قيمة `data` لبطاقة الحصة إلى /Teacher/Lessons/MultiLessonDetailsNew كما يفعل زر «إعداد الدرس»
@@ -1162,7 +1162,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
         return 'no';
         """)
-        if r != "yes" { throw MadrasatiError.failed("لم تظهر صفحة إعداد الدرس") }
+        if r != "yes" { throw MadrasatiError.failed(tr("لم تظهر صفحة إعداد الدرس", "The lesson preparation page didn't appear")) }
     }
 
     /// يختار المسار ثم الوحدة ثم الدرس في قوائم صفحة الإعداد كما يفعل المعلم (DrawTrees لكل مستوى).
@@ -1209,7 +1209,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// الاختيار الذكي في صفحة الإعداد المفتوحة: يختار الدرس المقترح للحصة من خطة الأسبوع. لا يحفظ شيئًا.
     func smartSelect() async throws -> SmartPick {
         guard let p = plannedPick, let chain = p.chain, let lesson = p.lesson else {
-            throw MadrasatiError.failed("لا يوجد درس مقترح لهذه الحصة")
+            throw MadrasatiError.failed(tr("لا يوجد درس مقترح لهذه الحصة", "No suggested lesson for this period"))
         }
         try await applyChain(chain)
         return SmartPick(path: p.path ?? [], lesson: lesson, index: p.index ?? 0, total: p.total ?? 0)
@@ -1274,7 +1274,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let o = (try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any]) ?? [:]
         note("إعداد الدرس: إثراء \(raw)")
         guard (o["ok"] as? Bool) == true else {
-            throw MadrasatiError.failed((o["reason"] as? String) ?? "لم يُضف الإثراء")
+            throw MadrasatiError.failed((o["reason"] as? String) ?? tr("لم يُضف الإثراء", "The enrichment wasn't added"))
         }
         return (o["name"] as? String) ?? ""
     }
@@ -1295,7 +1295,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         setTimeout(() => b.trigger('click'), 0);
         return 'ok';
         """)
-        if started != "ok" { return (false, "لم أجد زر «حفظ و إنهاء»") }
+        if started != "ok" { return (false, tr("لم أجد زر «حفظ و إنهاء»", "The “Save and finish” button wasn't found")) }
         for _ in 0..<160 {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if let p = webView.url?.path.lowercased(), !p.contains("multilessondetailsnew") {
@@ -1305,7 +1305,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                     k += 1
                 }
                 note("إعداد الدرس: انتقلت الصفحة بعد الحفظ إلى \(webView.url?.path ?? "")")
-                return (isOnSchoolSite, isOnSchoolSite ? "تم حفظ إعداد الدرس" : "انتهت جلسة مدرستي")
+                return (isOnSchoolSite, isOnSchoolSite ? tr("تم حفظ إعداد الدرس", "Lesson preparation saved") : tr("انتهت جلسة مدرستي", "The Madrasati session has ended"))
             }
             guard let raw = try? await js("return JSON.stringify(window.__jdwMsg || null);"), raw != "null",
                   let o = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { continue }
@@ -1313,16 +1313,16 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             let m = (o["m"] as? String) ?? ""
             note("إعداد الدرس: رسالة الصفحة \(t): \(m)")
             // رسالة «تم إضافة الإثراء» وأمثالها نوعها ١؛ نجاح الحفظ نفسه يُعرف بانتقال الصفحة.
-            if t != "1" { return (false, m.isEmpty ? "لم يُحفظ" : m) }
+            if t != "1" { return (false, m.isEmpty ? tr("لم يُحفظ", "Not saved") : m) }
         }
-        return (false, "لم تؤكد مدرستي الحفظ؛ راجع الصفحة")
+        return (false, tr("لم تؤكد مدرستي الحفظ؛ راجع الصفحة", "Madrasati didn't confirm the save; check the page"))
     }
 
     /// تحضير حصة من خطة الأسبوع كاملًا: صفحة الإعداد ← الدرس المقترح ← إثراء ← «حفظ و إنهاء».
     /// يُستدعى فقط بعد تأكيد المعلم.
     func prepareCard(_ c: PrepCard) async throws {
         guard c.state == "new", let d = c.data, let chain = c.chain else {
-            throw MadrasatiError.failed("لا يوجد درس مقترح لهذه الحصة")
+            throw MadrasatiError.failed(tr("لا يوجد درس مقترح لهذه الحصة", "No suggested lesson for this period"))
         }
         try await openForm(data: d)
         try await applyChain(chain)

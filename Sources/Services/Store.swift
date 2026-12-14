@@ -37,6 +37,8 @@ final class Store: ObservableObject {
                 items[i].room = Fmt.ar(items[i].room)
                 items[i].className = items[i].className.map(Fmt.ar)
             }
+            // الجدول التجريبي بلغة التطبيق الحالية.
+            if isExample { items = ClassItem.examples }
         } else {
             items = ClassItem.examples
             isExample = true
@@ -50,6 +52,17 @@ final class Store: ObservableObject {
         var new = settings
         new.pausedUntil = settings.isPaused ? nil : Weekdays.calendar.startOfDay(for: Date())
         updateSettings(new)
+    }
+
+    /// بعد تغيير اللغة: الجدول التجريبي والتنبيهات باللغة الجديدة.
+    func languageChanged() {
+        if isExample {
+            items = ClassItem.examples
+            reflow()
+            save()
+        }
+        refreshNotifications()
+        objectWillChange.send()
     }
 
     /// تُستدعى عند فتح التطبيق، لأن الإشعارات مجدولة لأيام محددة قادمة.

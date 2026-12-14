@@ -18,26 +18,26 @@ enum SchoolCalendar {
         Weekdays.calendar.date(from: DateComponents(year: y, month: m, day: d)) ?? Date()
     }
 
-    static let semesters: [Span] = [
-        Span(name: "الفصل الدراسي الأول", start: day(2026, 8, 23), end: day(2027, 1, 7)),
-        Span(name: "الفصل الدراسي الثاني", start: day(2027, 1, 17), end: day(2027, 6, 24)),
-    ]
+    static var semesters: [Span] { [
+        Span(name: tr("الفصل الدراسي الأول", "First semester"), start: day(2026, 8, 23), end: day(2027, 1, 7)),
+        Span(name: tr("الفصل الدراسي الثاني", "Second semester"), start: day(2027, 1, 17), end: day(2027, 6, 24)),
+    ] }
 
-    static let holidays: [Span] = [
-        Span(name: "إجازة اليوم الوطني", start: day(2026, 9, 23), end: day(2026, 9, 24)),
-        Span(name: "إجازة الخريف", start: day(2026, 11, 20), end: day(2026, 11, 29)),
-        Span(name: "إجازة منتصف العام", start: day(2027, 1, 8), end: day(2027, 1, 16)),
-        Span(name: "إجازة يوم التأسيس", start: day(2027, 2, 21), end: day(2027, 2, 22)),
-        Span(name: "إجازة عيد الفطر", start: day(2027, 2, 25), end: day(2027, 3, 13)),
-        Span(name: "إجازة عيد الأضحى", start: day(2027, 5, 7), end: day(2027, 5, 22)),
-    ]
+    static var holidays: [Span] { [
+        Span(name: tr("إجازة اليوم الوطني", "National Day holiday"), start: day(2026, 9, 23), end: day(2026, 9, 24)),
+        Span(name: tr("إجازة الخريف", "Autumn break"), start: day(2026, 11, 20), end: day(2026, 11, 29)),
+        Span(name: tr("إجازة منتصف العام", "Mid-year break"), start: day(2027, 1, 8), end: day(2027, 1, 16)),
+        Span(name: tr("إجازة يوم التأسيس", "Founding Day holiday"), start: day(2027, 2, 21), end: day(2027, 2, 22)),
+        Span(name: tr("إجازة عيد الفطر", "Eid al-Fitr holiday"), start: day(2027, 2, 25), end: day(2027, 3, 13)),
+        Span(name: tr("إجازة عيد الأضحى", "Eid al-Adha holiday"), start: day(2027, 5, 7), end: day(2027, 5, 22)),
+    ] }
 
     /// الإجازة التي يقع فيها التاريخ، ومنها إجازة نهاية العام بعد آخر فصل.
     static func holiday(on date: Date) -> Span? {
         if let h = holidays.first(where: { $0.contains(date) }) { return h }
         let d = Weekdays.calendar.startOfDay(for: date)
         if let last = semesters.last, d > last.end {
-            return Span(name: "إجازة نهاية العام", start: Weekdays.calendar.date(byAdding: .day, value: 1, to: last.end) ?? d, end: d)
+            return Span(name: tr("إجازة نهاية العام", "End-of-year holiday"), start: Weekdays.calendar.date(byAdding: .day, value: 1, to: last.end) ?? d, end: d)
         }
         return nil
     }
@@ -77,13 +77,13 @@ enum SchoolCalendar {
         return (s.name, n)
     }
 
-    private static let shortDate: DateFormatter = {
+    private static var shortDate: DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ar_SA@calendar=gregorian")
+        f.locale = Locale(identifier: Lang.en ? "en_US" : "ar_SA@calendar=gregorian")
         f.calendar = Weekdays.calendar
-        f.dateFormat = "d MMMM"
+        f.dateFormat = Lang.en ? "MMM d" : "d MMMM"
         return f
-    }()
+    }
 
     /// عنوان الأسبوع الذي يقع فيه التاريخ: «الأسبوع ١٣» وتحته الفصل وتاريخ الأحد إلى الخميس.
     static func weekTitle(for ref: Date) -> (title: String, sub: String) {
@@ -91,12 +91,12 @@ enum SchoolCalendar {
         let thursday = Weekdays.date(of: 4, from: ref)
         let range = dayRange(sunday, thursday)
         if let w = week(on: sunday) {
-            return ("الأسبوع \(Fmt.n(w.number))", "\(w.semester) · \(range)")
+            return (tr("الأسبوع \(Fmt.n(w.number))", "Week \(Fmt.n(w.number))"), "\(w.semester) · \(range)")
         }
         if let h = holiday(on: sunday) ?? holiday(on: thursday) {
             return (h.name, range)
         }
-        return ("خارج العام الدراسي", range)
+        return (tr("خارج العام الدراسي", "Outside the school year"), range)
     }
 
     /// يوم دراسة فعلي من الأحد إلى الخميس.
@@ -154,13 +154,13 @@ enum SchoolCalendar {
         return cal.dateComponents([.day], from: cal.startOfDay(for: a), to: cal.startOfDay(for: b)).day ?? 0
     }
 
-    private static let dayOnly: DateFormatter = {
+    private static var dayOnly: DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ar_SA@calendar=gregorian")
+        f.locale = Locale(identifier: Lang.en ? "en_US" : "ar_SA@calendar=gregorian")
         f.calendar = Weekdays.calendar
         f.dateFormat = "d"
         return f
-    }()
+    }
 
     /// «١٥ – ١٩ نوفمبر» أو «٢٩ نوفمبر – ٣ ديسمبر»
     static func dayRange(_ a: Date, _ b: Date) -> String {
@@ -176,6 +176,7 @@ enum SchoolCalendar {
 
     /// «من ٢٠ نوفمبر إلى ٢٨ نوفمبر»
     static func rangeText(_ s: Span) -> String {
-        Fmt.ar("من \(shortDate.string(from: s.start)) إلى \(shortDate.string(from: s.end))")
+        Fmt.ar(tr("من \(shortDate.string(from: s.start)) إلى \(shortDate.string(from: s.end))",
+                  "\(shortDate.string(from: s.start)) to \(shortDate.string(from: s.end))"))
     }
 }

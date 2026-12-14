@@ -86,8 +86,8 @@ struct WeekView: View {
 
                     if !store.items.isEmpty && !store.isExample {
                         HStack(spacing: 14) {
-                            iconButton("square.and.arrow.down.fill", color: Theme.onBg, label: "حفظ الجدول", action: onPrint)
-                            iconButton("trash.fill", color: .red, label: "إفراغ الجدول", action: onClear)
+                            iconButton("square.and.arrow.down.fill", color: Theme.onBg, label: tr("حفظ الجدول", "Save timetable"), action: onPrint)
+                            iconButton("trash.fill", color: .red, label: tr("إفراغ الجدول", "Clear timetable"), action: onClear)
                         }
                         .padding(.top, 16)
                     }
@@ -118,7 +118,7 @@ struct WeekView: View {
     private var weekHeader: some View {
         let (title, sub) = SchoolCalendar.weekTitle(for: refDate)
         return HStack(spacing: 8) {
-            navButton("chevron.right", label: "الأسبوع السابق") { changeWeek(-1) }
+            navButton(Lang.en ? "chevron.left" : "chevron.right", label: tr("الأسبوع السابق", "Previous week")) { changeWeek(-1) }
             Spacer(minLength: 0)
             VStack(spacing: 3) {
                 Text(title)
@@ -131,7 +131,7 @@ struct WeekView: View {
                     .minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
-            navButton("chevron.left", label: "الأسبوع التالي") { changeWeek(1) }
+            navButton(Lang.en ? "chevron.right" : "chevron.left", label: tr("الأسبوع التالي", "Next week")) { changeWeek(1) }
         }
     }
 
@@ -184,7 +184,7 @@ struct WeekView: View {
                         switch col {
                         case .period(let p):
                             VStack(spacing: 1) {
-                                Text("الحصة \(Fmt.n(p))")
+                                Text(tr("الحصة \(Fmt.n(p))", "Period \(Fmt.n(p))"))
                                     .font(.caption.weight(.semibold))
                                     .foregroundColor(Theme.fg)
                                 if p <= slots.count {
@@ -275,7 +275,7 @@ struct WeekView: View {
                         .frame(width: 22, height: 22)
                         .background(Circle().fill(Color(UIColor(hex: 0x7B1E3A))))
                     if isHoliday(d) {
-                        Text("إجازة")
+                        Text(tr("إجازة", "Holiday"))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundColor(isToday ? .white : Theme.orange)
                     }
@@ -293,7 +293,7 @@ struct WeekView: View {
 
     private func periodLabel(_ n: Int, _ slot: SchoolSettings.Slot) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("الحصة \(Fmt.n(n))")
+            Text(tr("الحصة \(Fmt.n(n))", "Period \(Fmt.n(n))"))
                 .font(.caption.weight(.semibold))
                 .foregroundColor(Theme.fg)
             Text(Fmt.range(slot.start, slot.end))
@@ -309,7 +309,7 @@ struct WeekView: View {
     private func breakLine(_ b: SchoolSettings.Slot, days: [Int], today: Int, side: CGFloat) -> some View {
         HStack(spacing: spacing) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("الفسحة")
+                Text(tr("الفسحة", "Break"))
                     .font(.caption.weight(.semibold))
                     .foregroundColor(Theme.fg)
                 Text(Fmt.range(b.start, b.end))
@@ -374,7 +374,7 @@ struct WeekView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color(UIColor(hex: 0xD8D5D0)))
                 .frame(width: w, height: h)
-                .accessibilityLabel("\(Weekdays.names[day]) لا توجد حصة \(Fmt.n(period))")
+                .accessibilityLabel(tr("\(Weekdays.names[day]) لا توجد حصة \(Fmt.n(period))", "\(Weekdays.names[day]) no lesson \(Fmt.n(period))"))
         } else {
         Button { onTap(day, period) } label: {
             ZStack {
@@ -410,7 +410,7 @@ struct WeekView: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(Weekdays.names[day]) الحصة \(period)" + (item.map { " \($0.title)" } ?? ""))
+        .accessibilityLabel(tr("\(Weekdays.names[day]) الحصة \(period)", "\(Weekdays.names[day]) period \(period)") + (item.map { " \($0.title)" } ?? ""))
         }
     }
 }

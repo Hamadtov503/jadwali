@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 enum ViewMode: String, CaseIterable, Identifiable {
     case day, week
     var id: String { rawValue }
-    var title: String { self == .day ? "اليوم" : "الأسبوع" }
+    var title: String { self == .day ? tr("اليوم", "Today") : tr("الأسبوع", "Week") }
 }
 
 struct EditorTarget: Identifiable {
@@ -88,7 +88,7 @@ struct RootView: View {
                 SaveOptionsPopup(landscape: landscape,
                                  onImage: {
                                      TimetablePrinter.saveImage(store: store, landscape: landscape) {
-                                         savedMessage = "تم حفظ الصورة في الصور"
+                                         savedMessage = tr("تم حفظ الصورة في الصور", "Image saved to Photos")
                                      }
                                  },
                                  onPDF: {
@@ -104,7 +104,7 @@ struct RootView: View {
             }
 
             if confirmClear {
-                ConfirmPopup(title: "إفراغ الجدول؟",
+                ConfirmPopup(title: tr("إفراغ الجدول؟", "Clear the timetable?"),
                              onYes: {
                                  var t = Transaction()
                                  t.disablesAnimations = true
@@ -198,8 +198,8 @@ struct RootView: View {
                             .overlay(Circle().stroke(Theme.onBg.opacity(0.25), lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("الملف الشخصي")
-                    circleButton("gearshape", label: "الإعدادات") { showSettings = true }
+                    .accessibilityLabel(tr("الملف الشخصي", "Profile"))
+                    circleButton("gearshape", label: tr("الإعدادات", "Settings")) { showSettings = true }
                 }
             }
 
@@ -237,11 +237,11 @@ struct RootView: View {
 
     private var exampleBanner: some View {
         HStack {
-            Text("جدول تجريبي")
+            Text(tr("جدول تجريبي", "Sample timetable"))
                 .font(.subheadline.weight(.medium))
                 .foregroundColor(SubjectColor.orange.ink)
             Spacer()
-            Button("مسح الأمثلة") { withAnimation { store.clearAll() } }
+            Button(tr("مسح الأمثلة", "Clear samples")) { withAnimation { store.clearAll() } }
                 .font(.footnote.weight(.semibold))
                 .foregroundColor(Theme.fg)
                 .padding(.horizontal, 14)
@@ -256,9 +256,9 @@ struct RootView: View {
 
     private func greeting(at date: Date) -> String {
         let h = Weekdays.calendar.component(.hour, from: date)
-        let base = (4..<12).contains(h) ? "صباح الخير" : "مساء الخير"
+        let base = (4..<12).contains(h) ? tr("صباح الخير", "Good morning") : tr("مساء الخير", "Good evening")
         let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = UserRole(rawValue: roleRaw) == .student ? "" : "أ. "
+        let title = UserRole(rawValue: roleRaw) == .student || Lang.en ? "" : "أ. "
         return name.isEmpty ? "\(base) 👋" : "\(base) 👋 \(title)\(name)"
     }
 

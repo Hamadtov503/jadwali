@@ -46,11 +46,11 @@ struct SettingsView: View {
         NavigationView {
             Form {
  Group {
-                Section(header: titleWithAdd("المواد الدراسية") { addSubjectAtEnd() }) {
+                Section(header: titleWithAdd(tr("المواد الدراسية", "Subjects")) { addSubjectAtEnd() }) {
                     ForEach($subjects) { $row in
                         HStack(spacing: 12) {
                             SettingIcon(name: "book.fill", color: Theme.blue)
-                            TextField("مادة جديدة", text: $row.name.arabicDigits)
+                            TextField(tr("مادة جديدة", "New subject"), text: $row.name.arabicDigits)
                                 .focused($focused, equals: row.id)
                                 .submitLabel(.next)
                                 .onSubmit { insertSubject(after: row.id) }
@@ -58,22 +58,22 @@ struct SettingsView: View {
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) { deleteSubject(row.id) } label: {
-                                Label("حذف", systemImage: "trash")
+                                Label(tr("حذف", "Delete"), systemImage: "trash")
                             }
                         }
                     }
                     .onMove { subjects.move(fromOffsets: $0, toOffset: $1) }
                 }
 
-                Section(header: titleWithAdd("الفصول") { addClassAtEnd() }) {
+                Section(header: titleWithAdd(tr("الفصول", "Classes")) { addClassAtEnd() }) {
                     ForEach($s.classes) { $c in
                         HStack(spacing: 12) {
                             Button { editingClass = ClassRef(id: c.id) } label: {
                                 SettingIcon(name: "person.3.fill", color: c.color.main)
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("لون الفصل")
-                            TextField("فصل جديد", text: $c.name.arabicDigits)
+                            .accessibilityLabel(tr("لون الفصل", "Class color"))
+                            TextField(tr("فصل جديد", "New class"), text: $c.name.arabicDigits)
                                 .focused($focused, equals: c.id)
                                 .submitLabel(.next)
                                 .onSubmit { insertClass(after: c.id) }
@@ -81,14 +81,14 @@ struct SettingsView: View {
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) { deleteClass(c.id) } label: {
-                                Label("حذف", systemImage: "trash")
+                                Label(tr("حذف", "Delete"), systemImage: "trash")
                             }
                         }
                     }
                     .onMove { s.classes.move(fromOffsets: $0, toOffset: $1) }
                 }
 
-                Section(header: SectionTitle("التوقيت")) {
+                Section(header: SectionTitle(tr("التوقيت", "Timing"))) {
                     SimpleGrid(items: SchoolSettings.Season.allCases, columns: 2) { season in
                         Chip(title: season.title, icon: season.icon, selected: s.season == season) {
                             withAnimation(.easeInOut(duration: 0.2)) { s.switchSeason(to: season) }
@@ -96,48 +96,48 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
                     Stepper(value: $s.dayStart, in: (5 * 60)...(12 * 60), step: 5) {
-                        row("بداية الدوام", Fmt.time(s.dayStart), "sunrise.fill", Theme.orange)
+                        row(tr("بداية الدوام", "School day starts"), Fmt.time(s.dayStart), "sunrise.fill", Theme.orange)
                     }
                     Stepper(value: periodsBinding, in: 1...12) {
-                        row("عدد الحصص", Fmt.n(s.periodsPerDay), "list.number", Theme.green)
+                        row(tr("عدد الحصص", "Periods"), Fmt.n(s.periodsPerDay), "list.number", Theme.green)
                     }
                     Stepper(value: $s.periodLength, in: 20...120, step: 5) {
-                        row("مدة الحصة", Fmt.duration(s.periodLength), "hourglass", Theme.blue)
+                        row(tr("مدة الحصة", "Period length"), Fmt.duration(s.periodLength), "hourglass", Theme.blue)
                     }
                     Stepper(value: $s.passing, in: 0...30, step: 5) {
-                        row("بين الحصص", s.passing == 0 ? "بدون" : Fmt.duration(s.passing),
+                        row(tr("بين الحصص", "Between periods"), s.passing == 0 ? tr("بدون", "None") : Fmt.duration(s.passing),
                             "arrow.left.arrow.right", SubjectColor.teal.main)
                     }
                     if s.periodsPerDay > 1 {
                         Toggle(isOn: $s.hasBreak) {
-                            label("فسحة", "cup.and.saucer.fill", Theme.orange)
+                            label(tr("فسحة", "Break"), "cup.and.saucer.fill", Theme.orange)
                         }
                         if s.hasBreak {
                             Stepper(value: $s.breakAfter, in: 1...(s.periodsPerDay - 1)) {
-                                row("بعد الحصة", ordinal(s.breakAfter), "arrow.turn.down.left", SubjectColor.purple.main)
+                                row(tr("بعد الحصة", "After period"), ordinal(s.breakAfter), "arrow.turn.down.left", SubjectColor.purple.main)
                             }
                             Stepper(value: $s.breakLength, in: 5...60, step: 5) {
-                                row("مدة الفسحة", Fmt.duration(s.breakLength), "timer", SubjectColor.pink.main)
+                                row(tr("مدة الفسحة", "Break length"), Fmt.duration(s.breakLength), "timer", SubjectColor.pink.main)
                             }
                         }
                     }
                 }
 
-                Section(header: SectionTitle("توقيت الحصص")) {
+                Section(header: SectionTitle(tr("توقيت الحصص", "Period times"))) {
                     let slots = s.periods()
                     ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
-                        row("الحصة \(Fmt.n(i + 1))", Fmt.range(slot.start, slot.end), "bell.fill", Theme.blue)
+                        row(tr("الحصة \(Fmt.n(i + 1))", "Period \(Fmt.n(i + 1))"), Fmt.range(slot.start, slot.end), "bell.fill", Theme.blue)
                         if let b = s.breakSlot(), i + 1 == s.breakAfter {
-                            row("الفسحة", Fmt.range(b.start, b.end), "cup.and.saucer.fill", Theme.orange)
+                            row(tr("الفسحة", "Break"), Fmt.range(b.start, b.end), "cup.and.saucer.fill", Theme.orange)
                         }
                     }
                     if slots.count < s.periodsPerDay {
-                        Text("تتجاوز بعض الحصص منتصف الليل.")
+                        Text(tr("تتجاوز بعض الحصص منتصف الليل.", "Some periods go past midnight."))
                             .foregroundColor(.red)
                     }
                 }
 
-                Section(header: SectionTitle("عدد الحصص في كل يوم")) {
+                Section(header: SectionTitle(tr("عدد الحصص في كل يوم", "Periods per day"))) {
                     ForEach(s.schoolDays, id: \.self) { d in
                         Stepper(value: dayPeriodsBinding(d), in: 1...max(s.periodsPerDay, 1)) {
                             row(Weekdays.names[d], Fmt.n(s.periodCount(on: d)), "list.number", Theme.green)
@@ -145,36 +145,36 @@ struct SettingsView: View {
                     }
                 }
 
-                Section(header: SectionTitle("التنبيهات")) {
+                Section(header: SectionTitle(tr("التنبيهات", "Alerts"))) {
                     Toggle(isOn: notifyBinding(\.notifyStart)) {
-                        label("قبل بدء الحصة بـ٥ دقائق", "bell.badge.fill", Theme.orange)
+                        label(tr("قبل بدء الحصة بـ٥ دقائق", "5 minutes before a lesson starts"), "bell.badge.fill", Theme.orange)
                     }
                     Toggle(isOn: notifyBinding(\.notifyEnd)) {
-                        label("قبل انتهاء الحصة بـ٥ دقائق", "hourglass.bottomhalf.filled", SubjectColor.purple.main)
+                        label(tr("قبل انتهاء الحصة بـ٥ دقائق", "5 minutes before a lesson ends"), "hourglass.bottomhalf.filled", SubjectColor.purple.main)
                     }
                     if UserRole.current == .teacher {
                         Toggle(isOn: notifyBinding(\.notifyAttendance)) {
-                            label("أخذ الغياب بعد بدء الحصة بدقيقة", "person.crop.circle.badge.checkmark", Theme.green)
+                            label(tr("أخذ الغياب بعد بدء الحصة بدقيقة", "Take attendance 1 minute into a lesson"), "person.crop.circle.badge.checkmark", Theme.green)
                         }
                     }
                 }
 
-                Section(header: SectionTitle("النسخ الاحتياطي")) {
+                Section(header: SectionTitle(tr("النسخ الاحتياطي", "Backup"))) {
                     // بطاقتان بشكل بطاقتي «طالب» و«معلم».
                     HStack(spacing: 14) {
-                        BackupCard(icon: "square.and.arrow.up.fill", title: "تصدير") {
+                        BackupCard(icon: "square.and.arrow.up.fill", title: tr("تصدير", "Export")) {
                             guard let data = store.backupData() else { return }
                             backupFile = BackupFile(data: data)
                             exporting = true
                         }
-                        BackupCard(icon: "square.and.arrow.down.fill", title: "استيراد") { importing = true }
+                        BackupCard(icon: "square.and.arrow.down.fill", title: tr("استيراد", "Import")) { importing = true }
                     }
                     .padding(.vertical, 6)
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                     .listRowBackground(Color.clear)
                     .fileExporter(isPresented: $exporting, document: backupFile,
-                                  contentType: .json, defaultFilename: "نسخة جدولي") { result in
-                        if case .success = result { backupMessage = "تم تصدير النسخة الاحتياطية." }
+                                  contentType: .json, defaultFilename: tr("نسخة جدولي", "Jadwali backup")) { result in
+                        if case .success = result { backupMessage = tr("تم تصدير النسخة الاحتياطية.", "Backup exported.") }
                     }
                     .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                         guard case .success(let url) = result else { return }
@@ -185,15 +185,15 @@ struct SettingsView: View {
                             if s.classes.isEmpty { s.classes = [SchoolClass(name: "", color: s.nextClassColor)] }
                             let rows = s.subjects.map { SubjectRow(name: $0) }
                             subjects = rows.isEmpty ? [SubjectRow(name: "")] : rows
-                            backupMessage = "تم استيراد النسخة الاحتياطية."
+                            backupMessage = tr("تم استيراد النسخة الاحتياطية.", "Backup imported.")
                         } else {
-                            backupMessage = "الملف ليس نسخة احتياطية صالحة."
+                            backupMessage = tr("الملف ليس نسخة احتياطية صالحة.", "The file isn't a valid backup.")
                         }
                     }
                 }
 
                 Section {
-                    Text("جدولي — الإصدار \(Fmt.ar(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))")
+                    Text(tr("جدولي — الإصدار ", "Jadwali — version ") + Fmt.ar(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
                         .font(.footnote)
                         .foregroundColor(Theme.muted)
                         .frame(maxWidth: .infinity)
@@ -209,11 +209,11 @@ struct SettingsView: View {
                 }
                     .accentColor(Theme.deepBrown)
             }
-            .navigationTitle("الإعدادات")
+            .navigationTitle(tr("الإعدادات", "Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("حفظ") {
+                    Button(tr("حفظ", "Save")) {
                         var names: [String] = []
                         for r in subjects {
                             let n = trimmed(r.name)
@@ -228,7 +228,7 @@ struct SettingsView: View {
                     .font(.body.weight(.semibold))
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("إلغاء") { dismiss() }
+                    Button(tr("إلغاء", "Cancel")) { dismiss() }
                 }
             }
         }
@@ -263,7 +263,7 @@ struct SettingsView: View {
             .font(.system(size: 16, weight: .semibold))
             .foregroundColor(Theme.muted)
             .frame(width: 36, height: 30)   // بعرض زر الزائد في عنوان القسم ليقعا على خط واحد
-            .accessibilityLabel("اسحب للترتيب")
+            .accessibilityLabel(tr("اسحب للترتيب", "Drag to reorder"))
     }
 
     /// عنوان القسم وعلى طرفه الآخر علامة الزائد.
@@ -280,7 +280,7 @@ struct SettingsView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("إضافة \(title)")
+            .accessibilityLabel(tr("إضافة \(title)", "Add \(title)"))
         }
     }
 
@@ -304,7 +304,7 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel("إضافة")
+        .accessibilityLabel(tr("إضافة", "Add"))
     }
 
     /// زر الإدخال في آخر سطر يفتح سطرًا جديدًا تحته.
@@ -355,6 +355,7 @@ struct SettingsView: View {
     }
 
     private func ordinal(_ n: Int) -> String {
+        if Lang.en { return "\(n)" }
         let names = ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة",
                      "السابعة", "الثامنة", "التاسعة", "العاشرة", "الحادية عشرة", "الثانية عشرة"]
         return n >= 1 && n <= names.count ? names[n - 1] : Fmt.n(n)
@@ -390,7 +391,7 @@ struct SettingsView: View {
                 Notifier.shared.requestPermission { granted in
                     if !granted {
                         s[keyPath: key] = false
-                        backupMessage = "اسمح لتطبيق جدولي بالإشعارات من إعدادات الجهاز."
+                        backupMessage = tr("اسمح لتطبيق جدولي بالإشعارات من إعدادات الجهاز.", "Allow notifications for Jadwali in the device Settings.")
                     }
                 }
             }
@@ -421,11 +422,11 @@ struct ClassDetailView: View {
                     Section {
                         HStack(spacing: 12) {
                             SettingIcon(name: "person.3.fill", color: schoolClass.color.main)
-                            TextField("اسم الفصل", text: $schoolClass.name.arabicDigits)
+                            TextField(tr("اسم الفصل", "Class name"), text: $schoolClass.name.arabicDigits)
                                 .focused($nameFocused)
                         }
                     }
-                    Section(header: SectionTitle("اللون")) {
+                    Section(header: SectionTitle(tr("اللون", "Color"))) {
                         ColorGrid(selection: $schoolClass.color)
                     }
                     Section {
@@ -435,7 +436,7 @@ struct ClassDetailView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 SettingIcon(name: "trash.fill", color: .red)
-                                Text("حذف الفصل")
+                                Text(tr("حذف الفصل", "Delete class"))
                             }
                         }
                     }
@@ -447,7 +448,7 @@ struct ClassDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("تم") { dismiss() }
+                    Button(tr("تم", "Done")) { dismiss() }
                         .font(.body.weight(.semibold))
                 }
             }

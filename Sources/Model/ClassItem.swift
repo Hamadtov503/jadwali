@@ -6,22 +6,22 @@ enum SubjectColor: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .green: return "أخضر"
-        case .orange: return "برتقالي"
-        case .blue: return "أزرق"
-        case .purple: return "بنفسجي"
-        case .pink: return "وردي"
-        case .teal: return "فيروزي"
-        case .red: return "أحمر"
-        case .yellow: return "ذهبي"
-        case .indigo: return "نيلي"
-        case .brown: return "بني"
-        case .mint: return "نعناعي"
-        case .lime: return "ليموني"
-        case .navy: return "كحلي"
-        case .maroon: return "عنابي"
-        case .sky: return "سماوي"
-        case .gray: return "رمادي"
+        case .green: return tr("أخضر", "Green")
+        case .orange: return tr("برتقالي", "Orange")
+        case .blue: return tr("أزرق", "Blue")
+        case .purple: return tr("بنفسجي", "Purple")
+        case .pink: return tr("وردي", "Pink")
+        case .teal: return tr("فيروزي", "Turquoise")
+        case .red: return tr("أحمر", "Red")
+        case .yellow: return tr("ذهبي", "Gold")
+        case .indigo: return tr("نيلي", "Indigo")
+        case .brown: return tr("بني", "Brown")
+        case .mint: return tr("نعناعي", "Mint")
+        case .lime: return tr("ليموني", "Lime")
+        case .navy: return tr("كحلي", "Navy")
+        case .maroon: return tr("عنابي", "Maroon")
+        case .sky: return tr("سماوي", "Sky")
+        case .gray: return tr("رمادي", "Gray")
         }
     }
 
@@ -144,7 +144,7 @@ struct SchoolSettings: Codable, Equatable {
 
     enum Season: String, Codable, CaseIterable, Hashable {
         case summer, winter
-        var title: String { self == .summer ? "الصيفي" : "الشتوي" }
+        var title: String { self == .summer ? tr("الصيفي", "Summer") : tr("الشتوي", "Winter") }
         var icon: String { self == .summer ? "sun.max.fill" : "snowflake" }
         /// بداية الدوام الافتراضية: الصيفي ٧:٠٠ والشتوي ٧:١٥.
         var defaultStart: Int { self == .summer ? 7 * 60 : 7 * 60 + 15 }
@@ -227,34 +227,37 @@ struct SchoolSettings: Codable, Equatable {
 }
 
 extension ClassItem {
-    static let examples: [ClassItem] = {
+    static var examples: [ClassItem] {
         let rows: [(String, Int, Int, String, String, SubjectColor)] = [
-            ("رياضيات", 0, 1, "قاعة 12", "أ. سالم", .blue),
-            ("فيزياء", 0, 2, "مختبر 2", "أ. خالد", .green),
-            ("لغة عربية", 0, 3, "قاعة 12", "أ. ناصر", .orange),
-            ("لغة إنجليزية", 0, 4, "قاعة 7", "أ. فهد", .blue),
-            ("كيمياء", 1, 1, "مختبر 1", "أ. عبدالله", .green),
-            ("رياضيات", 1, 2, "قاعة 12", "أ. سالم", .blue),
-            ("حاسب آلي", 1, 4, "معمل الحاسب", "أ. ماجد", .orange),
-            ("أحياء", 2, 1, "مختبر 3", "أ. يوسف", .green),
-            ("لغة عربية", 2, 2, "قاعة 12", "أ. ناصر", .orange),
-            ("رياضيات", 2, 4, "قاعة 12", "أ. سالم", .blue),
-            ("فيزياء", 3, 1, "مختبر 2", "أ. خالد", .green),
-            ("لغة إنجليزية", 3, 2, "قاعة 7", "أ. فهد", .blue),
-            ("تربية بدنية", 3, 3, "الصالة", "أ. سعد", .orange),
-            ("كيمياء", 4, 1, "مختبر 1", "أ. عبدالله", .green),
-            ("لغة عربية", 4, 2, "قاعة 12", "أ. ناصر", .orange),
-            ("رياضيات", 4, 4, "قاعة 12", "أ. سالم", .blue),
+            (tr("رياضيات", "Math"), 0, 1, tr("قاعة 12", "Room 12"), tr("أ. سالم", "Mr. Salem"), .blue),
+            (tr("فيزياء", "Physics"), 0, 2, tr("مختبر 2", "Lab 2"), tr("أ. خالد", "Mr. Khalid"), .green),
+            (tr("لغة عربية", "Arabic"), 0, 3, tr("قاعة 12", "Room 12"), tr("أ. ناصر", "Mr. Nasser"), .orange),
+            (tr("لغة إنجليزية", "English"), 0, 4, tr("قاعة 7", "Room 7"), tr("أ. فهد", "Mr. Fahad"), .blue),
+            (tr("كيمياء", "Chemistry"), 1, 1, tr("مختبر 1", "Lab 1"), tr("أ. عبدالله", "Mr. Abdullah"), .green),
+            (tr("رياضيات", "Math"), 1, 2, tr("قاعة 12", "Room 12"), tr("أ. سالم", "Mr. Salem"), .blue),
+            (tr("حاسب آلي", "Computer"), 1, 4, tr("معمل الحاسب", "Computer lab"), tr("أ. ماجد", "Mr. Majed"), .orange),
+            (tr("أحياء", "Biology"), 2, 1, tr("مختبر 3", "Lab 3"), tr("أ. يوسف", "Mr. Yousef"), .green),
+            (tr("لغة عربية", "Arabic"), 2, 2, tr("قاعة 12", "Room 12"), tr("أ. ناصر", "Mr. Nasser"), .orange),
+            (tr("رياضيات", "Math"), 2, 4, tr("قاعة 12", "Room 12"), tr("أ. سالم", "Mr. Salem"), .blue),
+            (tr("فيزياء", "Physics"), 3, 1, tr("مختبر 2", "Lab 2"), tr("أ. خالد", "Mr. Khalid"), .green),
+            (tr("لغة إنجليزية", "English"), 3, 2, tr("قاعة 7", "Room 7"), tr("أ. فهد", "Mr. Fahad"), .blue),
+            (tr("تربية بدنية", "P.E."), 3, 3, tr("الصالة", "Gym"), tr("أ. سعد", "Mr. Saad"), .orange),
+            (tr("كيمياء", "Chemistry"), 4, 1, tr("مختبر 1", "Lab 1"), tr("أ. عبدالله", "Mr. Abdullah"), .green),
+            (tr("لغة عربية", "Arabic"), 4, 2, tr("قاعة 12", "Room 12"), tr("أ. ناصر", "Mr. Nasser"), .orange),
+            (tr("رياضيات", "Math"), 4, 4, tr("قاعة 12", "Room 12"), tr("أ. سالم", "Mr. Salem"), .blue),
         ]
         return rows.map {
             ClassItem(subject: $0.0, weekday: $0.1, start: 0, end: 0,
                       room: $0.3, teacher: $0.4, color: $0.5, period: $0.2)
         }
-    }()
+    }
 }
 
 enum Weekdays {
-    static let names = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+    static var names: [String] {
+        Lang.en ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+                : ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+    }
     static let calendar = Calendar(identifier: .gregorian)
 
     static func weekday(of date: Date) -> Int {

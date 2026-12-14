@@ -96,6 +96,8 @@ struct ProfileView: View {
     @AppStorage("userName") private var userName = ""
     @AppStorage(UserRole.key) private var roleRaw = ""
     @State private var role: UserRole = .teacher
+    @AppStorage(Lang.key) private var langRaw = AppLanguage.ar.rawValue
+    @State private var language: AppLanguage = .ar
     @State private var name = ""
     @State private var showPicker = false
     @ObservedObject private var avatar = Avatar.shared
@@ -120,9 +122,9 @@ struct ProfileView: View {
                                     }
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("اختيار صورة")
+                            .accessibilityLabel(tr("اختيار صورة", "Choose photo"))
                             if avatar.image != nil {
-                                Button("حذف الصورة") { avatar.remove() }
+                                Button(tr("حذف الصورة", "Remove photo")) { avatar.remove() }
                                     .font(.footnote.weight(.semibold))
                                     .foregroundColor(Theme.onBg)
                                     .buttonStyle(.plain)
@@ -137,7 +139,7 @@ struct ProfileView: View {
                 Section {
                     HStack(spacing: 12) {
                         SettingIcon(name: "person.fill", color: Theme.green)
-                        TextField("الاسم", text: $name.arabicDigits)
+                        TextField(tr("الاسم", "Name"), text: $name.arabicDigits)
                             .submitLabel(.done)
                     }
                 }
@@ -154,28 +156,50 @@ struct ProfileView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                     .listRowBackground(Color.clear)
                 }
+
+                Section {
+                    HStack(spacing: 14) {
+                        ForEach(AppLanguage.allCases, id: \.rawValue) { l in
+                            LanguageCard(language: l, selected: language == l, compact: true) {
+                                withAnimation(.easeInOut(duration: 0.18)) { language = l }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear)
+                }
             }
             .listRowBackground(Theme.surface)
             }
             .appFormBackground()
-            .navigationTitle("الملف الشخصي")
+            .navigationTitle(tr("الملف الشخصي", "Profile"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("حفظ") {
+                    Button(tr("حفظ", "Save")) {
                         userName = name.trimmingCharacters(in: .whitespacesAndNewlines)
                         roleRaw = role.rawValue
+                        let newLanguage = language
                         dismiss()
+                        // بعد إغلاق الصفحة: تغيير اللغة يعيد بناء الشاشات.
+                        if newLanguage != Lang.current {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                Lang.set(newLanguage)
+                                langRaw = newLanguage.rawValue
+                                Store.shared.languageChanged()
+                            }
+                        }
                     }
                     .font(.body.weight(.semibold))
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("إلغاء") { dismiss() }
+                    Button(tr("إلغاء", "Cancel")) { dismiss() }
                 }
             }
         }
         .navigationViewStyle(.stack)
-        .onAppear { name = userName; role = UserRole.current }
+        .onAppear { name = userName; role = UserRole.current; language = Lang.current }
         .sheet(isPresented: $showPicker) {
             PhotoPicker(isPresented: $showPicker) { avatar.set($0) }
                 .ignoresSafeArea()

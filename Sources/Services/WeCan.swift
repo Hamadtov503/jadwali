@@ -30,7 +30,7 @@ final class WeCan: NSObject, ObservableObject, WKNavigationDelegate {
         case notLoggedIn, failed(String)
         var errorDescription: String? {
             switch self {
-            case .notLoggedIn: return "سجّل الدخول إلى WE CAN أولًا."
+            case .notLoggedIn: return tr("سجّل الدخول إلى WE CAN أولًا.", "Sign in to WE CAN first.")
             case .failed(let m): return m
             }
         }
@@ -162,7 +162,7 @@ final class WeCan: NSObject, ObservableObject, WKNavigationDelegate {
         return JSON.stringify({plans: out});
         """, ["input": json])
         guard let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else {
-            throw Failure.failed("تعذّرت قراءة بيانات WE CAN.")
+            throw Failure.failed(tr("تعذّرت قراءة بيانات WE CAN.", "Couldn't read WE CAN data."))
         }
         if obj["login"] as? Bool == true { throw Failure.notLoggedIn }
         return ((obj["plans"] as? [[String: Any]]) ?? []).map { p in
@@ -201,12 +201,12 @@ final class WeCan: NSObject, ObservableObject, WKNavigationDelegate {
         return JSON.stringify({ok: r.ok, status: r.status, error: b.error || ''});
         """, ["date": f.string(from: date), "ids": "\(ids)"])
         guard let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else {
-            throw Failure.failed("رد غير متوقع من WE CAN.")
+            throw Failure.failed(tr("رد غير متوقع من WE CAN.", "Unexpected response from WE CAN."))
         }
         if obj["login"] as? Bool == true { throw Failure.notLoggedIn }
         guard obj["ok"] as? Bool == true else {
             let e = obj["error"] as? String ?? ""
-            throw Failure.failed(e.isEmpty ? "لم يقبل WE CAN الإرسال." : e)
+            throw Failure.failed(e.isEmpty ? tr("لم يقبل WE CAN الإرسال.", "WE CAN didn't accept the submission.") : e)
         }
         UserDefaults.standard.set(f.string(from: date), forKey: "weCanSentDate")
         return ids.count

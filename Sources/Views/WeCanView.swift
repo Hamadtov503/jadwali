@@ -6,7 +6,7 @@ struct WeCanSendSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var m = Madrasati.shared
     @ObservedObject private var w = WeCan.shared
-    @State private var step: Step = .working("أقرأ الغياب من مدرستي")
+    @State private var step: Step = .working(tr("أقرأ الغياب من مدرستي", "Reading absences from Madrasati"))
     @State private var notRecorded: [String] = []
     @State private var confirm = false
     @State private var message: String?
@@ -24,7 +24,7 @@ struct WeCanSendSheet: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
-                SheetTopBar(title: "إرسال الغياب إلى WE CAN",
+                SheetTopBar(title: tr("إرسال الغياب إلى WE CAN", "Send absences to WE CAN"),
                             back: isLogin ? { Task { await run() } } : nil,
                             close: { dismiss() },
                             info: nil)
@@ -35,7 +35,7 @@ struct WeCanSendSheet: View {
             }
 
             if confirm, case .review(let plans) = step {
-                ConfirmPopup(title: "إرسال الغياب إلى WE CAN؟", icon: "paperplane.fill",
+                ConfirmPopup(title: tr("إرسال الغياب إلى WE CAN؟", "Send absences to WE CAN?"), icon: "paperplane.fill",
                              onYes: { Task { await send(plans) } },
                              onDismissed: { confirm = false })
                     .zIndex(3)
@@ -71,7 +71,7 @@ struct WeCanSendSheet: View {
                     .foregroundColor(Theme.muted)
                     .multilineTextAlignment(.center)
                 if let l = login {
-                    wideButton(l == .madrasati ? "الدخول إلى مدرستي" : "الدخول إلى WE CAN", icon: "person.badge.key.fill") {
+                    wideButton(l == .madrasati ? tr("الدخول إلى مدرستي", "Sign in to Madrasati") : tr("الدخول إلى WE CAN", "Sign in to WE CAN"), icon: "person.badge.key.fill") {
                         step = .login(l)
                     }
                 }
@@ -101,7 +101,7 @@ struct WeCanSendSheet: View {
             VStack {
                 Spacer()
                 Button { confirm = true } label: {
-                    Label(total == 0 ? "لا يوجد غياب للإرسال" : "إرسال \(Fmt.n(total)) غائب",
+                    Label(total == 0 ? tr("لا يوجد غياب للإرسال", "No absences to send") : tr("إرسال \(Fmt.n(total)) غائب", "Send \(Fmt.n(total)) absent"),
                           systemImage: "paperplane.fill")
                         .font(.system(.headline, design: .rounded))
                         .foregroundColor(.white)
@@ -129,17 +129,17 @@ struct WeCanSendSheet: View {
                 }
                 Spacer()
                 if p.skipped {
-                    Text("لا يُرسل").font(.subheadline).foregroundColor(Theme.muted)
+                    Text(tr("لا يُرسل", "Not sent")).font(.subheadline).foregroundColor(Theme.muted)
                 } else if p.weCanClassId == nil {
-                    Text("غير موجود في الموقع").font(.subheadline).foregroundColor(.red)
+                    Text(tr("غير موجود في الموقع", "Not on the site")).font(.subheadline).foregroundColor(.red)
                 } else {
-                    Text(p.studentIds.isEmpty ? "لا غياب" : "\(Fmt.n(p.studentIds.count)) غائب")
+                    Text(p.studentIds.isEmpty ? tr("لا غياب", "No absences") : tr("\(Fmt.n(p.studentIds.count)) غائب", "\(Fmt.n(p.studentIds.count)) absent"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(p.studentIds.isEmpty ? Theme.green : .red)
                 }
             }
             if !p.skipped && !p.unmatched.isEmpty {
-                Text("لم أجدهم في الموقع: " + p.unmatched.joined(separator: "، "))
+                Text(tr("لم أجدهم في الموقع: ", "Not found on the site:") + p.unmatched.joined(separator: "، "))
                     .font(.caption)
                     .foregroundColor(Theme.orange)
             }
@@ -171,18 +171,18 @@ struct WeCanSendSheet: View {
     }
 
     private func run() async {
-        step = .working("أقرأ الغياب من مدرستي")
+        step = .working(tr("أقرأ الغياب من مدرستي", "Reading absences from Madrasati"))
         guard let absences = await m.todaysAbsences() else {
             let notLogged = m.lastError == MadrasatiError.notLoggedIn.errorDescription || !m.isOnSchoolSite
-            step = .problem(m.lastError ?? "تعذّرت القراءة من مدرستي.", notLogged ? .madrasati : nil)
+            step = .problem(m.lastError ?? tr("تعذّرت القراءة من مدرستي.", "Couldn't read from Madrasati."), notLogged ? .madrasati : nil)
             return
         }
         notRecorded = absences.notRecorded
         if absences.byClass.isEmpty {
-            step = .problem("لا توجد حصص اليوم في مدرستي.", nil)
+            step = .problem(tr("لا توجد حصص اليوم في مدرستي.", "No lessons today in Madrasati."), nil)
             return
         }
-        step = .working("أطابق الطلاب مع WE CAN")
+        step = .working(tr("أطابق الطلاب مع WE CAN", "Matching students with WE CAN"))
         do {
             step = .review(try await w.prepare(absences))
         } catch WeCan.Failure.notLoggedIn {
@@ -193,10 +193,10 @@ struct WeCanSendSheet: View {
     }
 
     private func send(_ plans: [WeCan.ClassPlan]) async {
-        step = .working("أرسل الغياب")
+        step = .working(tr("أرسل الغياب", "Sending absences"))
         do {
             let n = try await w.send(plans)
-            message = "تم إرسال \(Fmt.n(n)) غائب إلى WE CAN"
+            message = tr("تم إرسال \(Fmt.n(n)) غائب إلى WE CAN", "Sent \(Fmt.n(n)) absent to WE CAN")
             step = .review(plans)
         } catch WeCan.Failure.notLoggedIn {
             step = .problem(WeCan.Failure.notLoggedIn.errorDescription ?? "", .weCan)

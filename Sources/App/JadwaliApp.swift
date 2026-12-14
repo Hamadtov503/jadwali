@@ -78,20 +78,15 @@ struct JadwaliApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        // لوحة المفاتيح في iOS 16 تُرسم داخل التطبيق نفسه وتأخذ الأرقام من إعدادات منطقته.
-        // نثبّت منطقة التطبيق على السعودية بالأرقام العربية. يسري من التشغيل التالي.
-        let d = UserDefaults.standard
-        let wanted = "ar_SA@numbers=arab"
-        if d.string(forKey: "AppleLocale") != wanted { d.set(wanted, forKey: "AppleLocale") }
-        // مثل تطبيق مواعيدي: iOS يشغّل التطبيق بالعربية (السعودية) فتتبع نوافذ النظام اتجاهه.
-        if d.stringArray(forKey: "AppleLanguages")?.first != "ar-SA" { d.set(["ar-SA"], forKey: "AppleLanguages") }
+        // مثل تطبيق مواعيدي: iOS يشغّل التطبيق بلغته (العربية: السعودية بأرقام عربية، أو الإنجليزية)
+        // فتتبع نوافذ النظام ولوحة المفاتيح اتجاهه. يسري من التشغيل التالي.
+        Lang.applySystemLanguage()
     }
 
     var body: some Scene {
         WindowGroup {
             LaunchContainer()
                 .environmentObject(store)
-                .environment(\.locale, Fmt.locale)
                 .accentColor(Theme.deepBrown)
                 .preferredColorScheme(.light)
                 .onChange(of: scenePhase) { phase in

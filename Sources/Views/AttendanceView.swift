@@ -39,7 +39,7 @@ struct AttendanceSheet: View {
                                 onYes: {
                                     Store.shared.importFromMadrasati(w)
                                     m.lastSync = Date()
-                                    message = "تمت مزامنة الجدول"
+                                    message = tr("تمت مزامنة الجدول", "Timetable synced")
                                 },
                                 onDismissed: { weekToImport = nil })
                     .zIndex(4)
@@ -64,15 +64,15 @@ struct AttendanceSheet: View {
             guard !m.busy, let w = await m.fetchWeek(days: Store.shared.settings.schoolDays), !w.isEmpty else { return }
             Store.shared.importFromMadrasati(w)
             m.lastSync = Date()
-            message = "تمت مزامنة الجدول: \(Fmt.n(w.count)) حصة"
+            message = tr("تمت مزامنة الجدول: \(Fmt.n(w.count)) حصة", "Timetable synced: \(Fmt.n(w.count)) lessons")
         }
     }
 
     private var title: String {
         switch screen {
-        case .home, .login: return "مدرستي"
-        case .diagnostics: return "ردود مدرستي"
-        case .weekPrep: return "تحضير الأسبوع"
+        case .home, .login: return tr("مدرستي", "Madrasati")
+        case .diagnostics: return tr("ردود مدرستي", "Madrasati responses")
+        case .weekPrep: return tr("تحضير الأسبوع", "Week preparation")
         }
     }
 
@@ -84,7 +84,7 @@ struct AttendanceSheet: View {
                 return
             }
             if w.isEmpty {
-                message = "لم أجد حصصًا في جدول مدرستي"
+                message = tr("لم أجد حصصًا في جدول مدرستي", "No lessons found in the Madrasati timetable")
             } else {
                 weekToImport = w
             }
@@ -95,17 +95,17 @@ struct AttendanceSheet: View {
         ScrollView {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
-                    statusAction("person.badge.key.fill", "الدخول",
-                                 status: m.loggedIn == nil ? "جارٍ التحقق" : (m.loggedIn == true ? "تم تسجيل الدخول" : "يلزم تسجيل الدخول"),
+                    statusAction("person.badge.key.fill", tr("الدخول", "Sign in"),
+                                 status: m.loggedIn == nil ? tr("جارٍ التحقق", "Checking") : (m.loggedIn == true ? tr("تم تسجيل الدخول", "Signed in") : tr("يلزم تسجيل الدخول", "Sign-in required")),
                                  ok: m.loggedIn) { screen = .login }
-                    statusAction("arrow.triangle.2.circlepath", "مزامنة الجدول",
-                                 status: m.lastSync.map { "تمت المزامنة " + Self.syncDate($0) } ?? "لم تتم المزامنة",
+                    statusAction("arrow.triangle.2.circlepath", tr("مزامنة الجدول", "Sync timetable"),
+                                 status: m.lastSync.map { tr("تمت المزامنة ", "Synced") + Self.syncDate($0) } ?? tr("لم تتم المزامنة", "Not synced"),
                                  ok: m.lastSync != nil) { syncWeek() }
                 }
                 Button { screen = .weekPrep } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.seal.fill").font(.system(size: 20, weight: .semibold))
-                        Text("تحضير الأسبوع").font(.system(.headline, design: .rounded))
+                        Text(tr("تحضير الأسبوع", "Week preparation")).font(.system(.headline, design: .rounded))
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
@@ -206,7 +206,7 @@ struct LessonAttendanceSheet: View {
                 } else if lesson != nil {
                     VStack {
                         Spacer()
-                        Text("التحضير في مدرستي يبدأ مع بداية الحصة")
+                        Text(tr("التحضير في مدرستي يبدأ مع بداية الحصة", "Attendance in Madrasati opens when the lesson starts"))
                             .font(.system(.headline, design: .rounded))
                             .foregroundColor(Theme.muted)
                             .multilineTextAlignment(.center)
@@ -222,7 +222,7 @@ struct LessonAttendanceSheet: View {
                             .multilineTextAlignment(.center)
                         if needsLogin {
                             Button { showLogin = true } label: {
-                                Label("الدخول إلى مدرستي", systemImage: "person.badge.key.fill")
+                                Label(tr("الدخول إلى مدرستي", "Sign in to Madrasati"), systemImage: "person.badge.key.fill")
                                     .font(.system(.headline, design: .rounded))
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 22)
@@ -251,15 +251,15 @@ struct LessonAttendanceSheet: View {
 
     private var title: String {
         let name = item.title
-        if let p = item.period { return "\(name) · الحصة \(Fmt.n(p))" }
+        if let p = item.period { return tr("\(name) · الحصة \(Fmt.n(p))", "\(name) · Period \(Fmt.n(p))") }
         return name
     }
 
     /// تحضير الطلاب أو تحضير الدرس.
     private var modeTabs: some View {
         HStack(spacing: 4) {
-            tab(.attendance, icon: "person.2.fill", label: "الحضور")
-            tab(.prep, icon: "text.book.closed.fill", label: "الدرس")
+            tab(.attendance, icon: "person.2.fill", label: tr("الحضور", "Attendance"))
+            tab(.prep, icon: "text.book.closed.fill", label: tr("الدرس", "Lesson"))
         }
         .padding(4)
         .background(Capsule().fill(Theme.surface2))
@@ -285,12 +285,12 @@ struct LessonAttendanceSheet: View {
         await m.syncToday()
         if let l = m.todaysLesson(for: item) { lesson = l; return }
         if !m.isOnSchoolSite || m.lastError == MadrasatiError.notLoggedIn.errorDescription {
-            problem = "سجّل الدخول إلى مدرستي أولًا"
+            problem = tr("سجّل الدخول إلى مدرستي أولًا", "Sign in to Madrasati first")
             needsLogin = true
         } else if let e = m.lastError {
             problem = e
         } else {
-            problem = "لم أجد هذه الحصة في جدول مدرستي اليوم"
+            problem = tr("لم أجد هذه الحصة في جدول مدرستي اليوم", "This lesson isn't in today's Madrasati timetable")
         }
     }
 }
@@ -305,9 +305,9 @@ struct SheetTopBar: View {
     var body: some View {
         HStack(spacing: 10) {
             if let b = back {
-                round("chevron.right", "رجوع", b)
+                round(Lang.en ? "chevron.left" : "chevron.right", tr("رجوع", "Back"), b)
             } else {
-                round("xmark", "إغلاق", close)
+                round("xmark", tr("إغلاق", "Close"), close)
             }
             Spacer()
             Text(title)
@@ -316,7 +316,7 @@ struct SheetTopBar: View {
                 .lineLimit(1)
             Spacer()
             if let i = info {
-                round("info.circle", "ردود مدرستي", i)
+                round("info.circle", tr("ردود مدرستي", "Madrasati responses"), i)
             } else {
                 Color.clear.frame(width: 40, height: 40)
             }
@@ -361,7 +361,7 @@ struct MadrasatiDiagnostics: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Button { Task { await m.inspectCurrentPage() } } label: {
-                    Label("فحص الصفحة المفتوحة", systemImage: "doc.text.magnifyingglass")
+                    Label(tr("فحص الصفحة المفتوحة", "Inspect the open page"), systemImage: "doc.text.magnifyingglass")
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
@@ -370,7 +370,7 @@ struct MadrasatiDiagnostics: View {
                 }
                 .buttonStyle(.plain)
                 if m.diagnostics.isEmpty {
-                    Text("لا توجد ردود بعد").foregroundColor(Theme.muted)
+                    Text(tr("لا توجد ردود بعد", "No responses yet")).foregroundColor(Theme.muted)
                 }
                 ForEach(Array(m.diagnostics.enumerated()), id: \.offset) { _, t in
                     Text(t)
@@ -446,7 +446,7 @@ struct LectureAttendance: View {
             }
 
             if confirmSend {
-                ConfirmPopup(title: "حفظ التحضير في مدرستي؟", icon: "checkmark",
+                ConfirmPopup(title: tr("حفظ التحضير في مدرستي؟", "Save attendance in Madrasati?"), icon: "checkmark",
                              onYes: { send() },
                              onDismissed: { confirmSend = false })
                     .zIndex(3)
@@ -474,11 +474,11 @@ struct LectureAttendance: View {
             marks = [:]
             if !i.hasForm || i.students.isEmpty {
                 if i.outside {
-                    error = "انتهت جلسة مدرستي. سجّل الدخول من زر مدرستي في صفحة اليوم ثم أعد فتح الحصة."
+                    error = tr("انتهت جلسة مدرستي. سجّل الدخول من زر مدرستي في صفحة اليوم ثم أعد فتح الحصة.", "The Madrasati session has ended. Sign in from the Madrasati button on the day page, then reopen the lesson.")
                 } else if !i.message.isEmpty {
-                    error = "لم تظهر قائمة الطلاب. رسالة مدرستي: «\(i.message)»"
+                    error = tr("لم تظهر قائمة الطلاب. رسالة مدرستي: «\(i.message)»", "The student list didn't appear. Madrasati says: “\(i.message)”")
                 } else {
-                    error = "لم أجد قائمة الطلاب في صفحة الحصة. اعرض الصفحة للتحقق."
+                    error = tr("لم أجد قائمة الطلاب في صفحة الحصة. اعرض الصفحة للتحقق.", "The student list wasn't found on the lesson page. Show the page to check.")
                 }
             }
         } catch {
@@ -491,8 +491,8 @@ struct LectureAttendance: View {
         let absent = marks.values.filter { $0 == .absent }.count
         let present = info.students.count - absent
         return HStack(spacing: 10) {
-            stat(present, "حاضر", Theme.green)
-            stat(absent, "غائب", .red)
+            stat(present, tr("حاضر", "Present"), Theme.green)
+            stat(absent, tr("غائب", "Absent"), .red)
         }
     }
 
@@ -515,7 +515,7 @@ struct LectureAttendance: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            markButton(icon: "xmark", label: "غائب", color: .red, on: mark == .absent) {
+            markButton(icon: "xmark", label: tr("غائب", "Absent"), color: .red, on: mark == .absent) {
                 marks[s.index] = mark == .absent ? nil : .absent
             }
         }
@@ -552,10 +552,10 @@ struct LectureAttendance: View {
                     .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 3)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(showPage ? "قائمة الطلاب" : "صفحة مدرستي")
+            .accessibilityLabel(showPage ? tr("قائمة الطلاب", "Student list") : tr("صفحة مدرستي", "Madrasati page"))
 
             Button { confirmSend = true } label: {
-                Label("حفظ", systemImage: "checkmark")
+                Label(tr("حفظ", "Save"), systemImage: "checkmark")
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
@@ -580,9 +580,9 @@ struct LectureAttendance: View {
                 _ = try await m.fill(marks)
                 switch try await m.pressSave() {
                 case .saved:
-                    savedMessage = "تم الحفظ في مدرستي"
+                    savedMessage = tr("تم الحفظ في مدرستي", "Saved in Madrasati")
                 case .noButton:
-                    error = "لم أجد زر «حفظ» في الصفحة."
+                    error = tr("لم أجد زر «حفظ» في الصفحة.", "The “Save” button wasn't found on the page.")
                 case .needsReason, .unknown:
                     withAnimation { showPage = true }
                 }
@@ -610,13 +610,13 @@ struct WebDialogPopup: View {
                     .foregroundColor(Theme.fg)
                     .multilineTextAlignment(.center)
                 HStack(spacing: 10) {
-                    choice(dialog.isConfirm ? "نعم" : "حسنًا") {
+                    choice(dialog.isConfirm ? tr("نعم", "Yes") : tr("حسنًا", "OK")) {
                         answered = true
                         dialog.answer(true)
                         close(nil)
                     }
                     if dialog.isConfirm {
-                        choice("لا") { close(nil) }
+                        choice(tr("لا", "No")) { close(nil) }
                     }
                 }
             }
@@ -657,23 +657,23 @@ struct ImportWeekPopup: View {
                     .foregroundColor(.white)
                     .frame(width: 52, height: 52)
                     .background(Circle().fill(Theme.deepBrown))
-                Text("استبدال جدولك بجدول مدرستي؟")
+                Text(tr("استبدال جدولك بجدول مدرستي؟", "Replace your timetable with the Madrasati one?"))
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(Theme.fg)
                     .multilineTextAlignment(.center)
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {
-                        stat(lessons.count, "حصة")
-                        stat(Set(lessons.map(\.weekday)).count, "أيام")
+                        stat(lessons.count, tr("حصة", "lessons"))
+                        stat(Set(lessons.map(\.weekday)).count, tr("أيام", "days"))
                     }
                     HStack(spacing: 8) {
-                        stat(Set(lessons.map(\.className).filter { !$0.isEmpty }).count, "فصول")
-                        stat(Set(lessons.map(\.subject).filter { !$0.isEmpty }).count, "مواد")
+                        stat(Set(lessons.map(\.className).filter { !$0.isEmpty }).count, tr("فصول", "classes"))
+                        stat(Set(lessons.map(\.subject).filter { !$0.isEmpty }).count, tr("مواد", "subjects"))
                     }
                 }
                 HStack(spacing: 28) {
-                    choice("checkmark", "نعم", Theme.green) { close { onYes() } }
-                    choice("xmark", "لا", .red) { close(nil) }
+                    choice("checkmark", tr("نعم", "Yes"), Theme.green) { close { onYes() } }
+                    choice("xmark", tr("لا", "No"), .red) { close(nil) }
                 }
             }
             .padding(20)
@@ -762,7 +762,7 @@ struct LessonPrep: View {
                         Button { Task { await pick() } } label: {
                             HStack(spacing: 8) {
                                 if picking { ProgressView().tint(.white) } else { Image(systemName: "wand.and.stars") }
-                                Text(weekInfo.map { "الاختيار الذكي · الأسبوع \(Fmt.n($0.week))" } ?? "الاختيار الذكي")
+                                Text(weekInfo.map { tr("الاختيار الذكي · الأسبوع \(Fmt.n($0.week))", "Smart pick · Week \(Fmt.n($0.week))") } ?? tr("الاختيار الذكي", "Smart pick"))
                             }
                             .font(.system(.headline, design: .rounded))
                             .foregroundColor(.white)
@@ -773,7 +773,7 @@ struct LessonPrep: View {
                         .buttonStyle(.plain)
                         .disabled(picking || saving || m.plannedPick?.chain == nil)
                         .opacity(m.plannedPick?.chain == nil ? 0.5 : 1)
-                        .accessibilityLabel("الاختيار الذكي")
+                        .accessibilityLabel(tr("الاختيار الذكي", "Smart pick"))
 
                         Button { choosing = true } label: {
                             Image(systemName: "list.bullet")
@@ -785,7 +785,7 @@ struct LessonPrep: View {
                         .buttonStyle(.plain)
                         .disabled(picking || saving || m.lessons(for: m.plannedPick).isEmpty)
                         .opacity(m.lessons(for: m.plannedPick).isEmpty ? 0.5 : 1)
-                        .accessibilityLabel("اختيار الدرس")
+                        .accessibilityLabel(tr("اختيار الدرس", "Choose lesson"))
 
                         Button { Task { await askSave() } } label: {
                             Group {
@@ -798,14 +798,14 @@ struct LessonPrep: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(picking || saving)
-                        .accessibilityLabel("حفظ إعداد الدرس")
+                        .accessibilityLabel(tr("حفظ إعداد الدرس", "Save lesson preparation"))
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
                 }
             }
             if let st = confirm {
-                ConfirmPopup(title: st.needsEnrichment ? "حفظ إعداد الدرس في مدرستي؟\nيُضاف إثراء تلقائيًا" : "حفظ إعداد الدرس في مدرستي؟",
+                ConfirmPopup(title: st.needsEnrichment ? tr("حفظ إعداد الدرس في مدرستي؟\nيُضاف إثراء تلقائيًا", "Save lesson preparation in Madrasati?\nAn enrichment is added automatically") : tr("حفظ إعداد الدرس في مدرستي؟", "Save lesson preparation in Madrasati?"),
                              icon: "checkmark",
                              onYes: { Task { await save(addEnrichment: st.needsEnrichment) } },
                              onDismissed: { confirm = nil })
@@ -847,7 +847,7 @@ struct LessonPrep: View {
         do {
             let r = try await m.smartSelect()
             let path = r.path.isEmpty ? "" : r.path.joined(separator: " · ") + "\n"
-            message = "\(path)\(r.lesson)\nالدرس \(Fmt.n(r.index + 1)) من \(Fmt.n(r.total))"
+            message = tr("\(path)\(r.lesson)\nالدرس \(Fmt.n(r.index + 1)) من \(Fmt.n(r.total))", "\(path)\(r.lesson)\nLesson \(Fmt.n(r.index + 1)) of \(Fmt.n(r.total))")
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -856,7 +856,7 @@ struct LessonPrep: View {
     private func askSave() async {
         do {
             let st = try await m.prepStatus()
-            if st.lessons == 0 { message = "اختر الدرس أولًا"; return }
+            if st.lessons == 0 { message = tr("اختر الدرس أولًا", "Choose the lesson first"); return }
             confirm = st
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
