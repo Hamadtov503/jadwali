@@ -275,27 +275,24 @@ struct LanguageCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: compact ? 8 : 14) {
+            // مستطيل منخفض: الحرف بجانب اسم اللغة.
+            HStack(spacing: 10) {
                 Text(language == .ar ? "ع" : "En")
-                    .font(.system(size: compact ? 24 : 40, weight: .bold, design: .rounded))
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
                     .foregroundColor(selected ? .white : Theme.deepBrown)
-                    .frame(height: compact ? 30 : 50)
                 Text(language.title)
-                    .font(.system(compact ? .headline : .title3, design: .rounded).weight(.bold))
+                    .font(.system(.headline, design: .rounded).weight(.bold))
                     .foregroundColor(selected ? .white : Theme.fg)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: compact ? 96 : 170)
-            .background(RoundedRectangle(cornerRadius: compact ? 16 : 22, style: .continuous)
-                .fill(selected ? Theme.deepBrown : Theme.surface))
-            .overlay(alignment: .topLeading) {
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: compact ? 16 : 22))
+                        .font(.system(size: 16))
                         .foregroundColor(.white)
-                        .padding(compact ? 8 : 12)
                 }
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: compact ? 56 : 64)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(selected ? Theme.deepBrown : Theme.surface))
             .shadow(color: Color.black.opacity(selected ? 0.14 : 0.05), radius: 10, x: 0, y: 4)
         }
         .buttonStyle(.plain)

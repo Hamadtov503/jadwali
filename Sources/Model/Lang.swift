@@ -20,18 +20,19 @@ enum Lang {
     /// اتجاه الكتابة للغة المختارة.
     static var direction: UIUserInterfaceLayoutDirection { en ? .leftToRight : .rightToLeft }
 
-    /// يحفظ اللغة ويطلب من iOS تشغيل التطبيق بها (يسري اتجاه iOS من التشغيل التالي؛
-    /// حتى ذلك يضبط `AppDirection` اتجاه الشاشات).
+    /// يحفظ اللغة. اتجاه الإنجليزية يضبطه `AppDirection` داخل التطبيق.
     static func set(_ l: AppLanguage) {
         UserDefaults.standard.set(l.rawValue, forKey: key)
         applySystemLanguage()
     }
 
-    /// iOS يشغّل التطبيق بلغته: العربية (السعودية، أرقام عربية) أو الإنجليزية.
+    /// iOS يشغّل التطبيق بالعربية دائمًا (السعودية، أرقام عربية)، والتطبيق نفسه لغته العربية وحدها
+    /// (`CFBundleLocalizations: [ar]`). ثبت على الجهاز: إضافة الإنجليزية للتطبيق جعلت iOS يختار لغة الجهاز
+    /// (الإنجليزية) فانقلبت أجزاء iOS (شريط العنوان) وتبدلت أماكن الخيارات. الإنجليزية اختيار داخل التطبيق فقط.
     static func applySystemLanguage() {
         let d = UserDefaults.standard
-        let locale = en ? "en_SA" : "ar_SA@numbers=arab"
-        let langs = en ? ["en"] : ["ar-SA"]
+        let locale = "ar_SA@numbers=arab"
+        let langs = ["ar-SA"]
         if d.string(forKey: "AppleLocale") != locale { d.set(locale, forKey: "AppleLocale") }
         if d.stringArray(forKey: "AppleLanguages")?.first != langs[0] { d.set(langs, forKey: "AppleLanguages") }
     }

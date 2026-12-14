@@ -123,20 +123,6 @@ struct SettingsView: View {
                     }
                 }
 
-                Section(header: SectionTitle(tr("توقيت الحصص", "Period times"))) {
-                    let slots = s.periods()
-                    ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
-                        row(tr("الحصة \(Fmt.n(i + 1))", "Period \(Fmt.n(i + 1))"), Fmt.range(slot.start, slot.end), "bell.fill", Theme.blue)
-                        if let b = s.breakSlot(), i + 1 == s.breakAfter {
-                            row(tr("الفسحة", "Break"), Fmt.range(b.start, b.end), "cup.and.saucer.fill", Theme.orange)
-                        }
-                    }
-                    if slots.count < s.periodsPerDay {
-                        Text(tr("تتجاوز بعض الحصص منتصف الليل.", "Some periods go past midnight."))
-                            .foregroundColor(.red)
-                    }
-                }
-
                 Section(header: SectionTitle(tr("عدد الحصص في كل يوم", "Periods per day"))) {
                     ForEach(s.schoolDays, id: \.self) { d in
                         Stepper(value: dayPeriodsBinding(d), in: 1...max(s.periodsPerDay, 1)) {

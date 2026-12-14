@@ -572,10 +572,6 @@ function renderSettings() {
       <div class="item"><span class="grow">فسحة</span><button class="toggle ${st.hasBreak ? "on" : ""}" data-act="toggleBreak" aria-label="الفسحة"></button></div>
       ${st.hasBreak ? stepper("breakAfter", `الحصة ${N(st.breakAfter)}`, "بعد الحصة") + stepper("breakLength", duration(st.breakLength), "مدة الفسحة") : ""}
     </div></div>
-    <div class="sec"><div class="h">توقيت الحصص</div><div class="list">
-      ${slotsOf(st).map(([a, b], i) => `<div class="item"><span class="grow">الحصة ${N(i + 1)}</span><span class="muted">${range(a, b)}</span></div>` +
-        (st.hasBreak && i + 1 === st.breakAfter && i + 1 < slotsOf(st).length ? `<div class="item"><span class="grow">الفسحة</span><span class="muted">${range(b, slotsOf(st)[i + 1][0])}</span></div>` : "")).join("")}
-    </div></div>
   </div></div>`;
 }
 const LIMITS = {dayStart:[300,720,5], periodsPerDay:[1,12,1], periodLength:[20,120,5], passing:[0,30,5], breakAfter:[1,11,1], breakLength:[5,60,5]};
