@@ -9,6 +9,8 @@ final class EditMenuFix: NSObject {
     private static let shared = EditMenuFix()
     private static var timer: Timer?
     private static var logged = Set<ObjectIdentifier>()
+    /// ثبت في هذا الجهاز أن iOS يرسم القائمة معكوسة.
+    private static var deviceMirrors = false
     /// للتحقق في «ردود مدرستي»: آخر ما وُجد في القائمة.
     static var onReport: ((String) -> Void)?
 
@@ -54,11 +56,20 @@ final class EditMenuFix: NSObject {
 
     private static func fix(menu: UIView) {
         var found: [String] = []
+        var secure: [UIView] = []
         func walk(_ v: UIView) {
+            // «لصق» في iOS 16 زر لصق آمن يُرسم من خارج التطبيق (لا نص فيه نقلبه): يُجمع ويُقلب كله أدناه.
+            let name = NSStringFromClass(type(of: v))
+            if name.contains("Paste") || name.contains("Slot") || name.contains("Remote") {
+                secure.append(v)
+                found.append(name)
+                return
+            }
             if v is UILabel || v is UIImageView {
                 let was = mirrored(v)
                 if was {
                     v.transform = v.transform.scaledBy(x: -1, y: 1)
+                    deviceMirrors = true
                 }
                 let text = (v as? UILabel)?.text ?? "🖼"
                 found.append("\(text)\(was ? "↔︎" : "")")
@@ -67,6 +78,12 @@ final class EditMenuFix: NSObject {
             v.subviews.forEach(walk)
         }
         walk(menu)
+        // فقط في جهاز ثبت فيه انعكاس القائمة (وُجدت فيه كلمات معكوسة)، ومرة واحدة لكل زر.
+        if deviceMirrors {
+            for v in secure where v.transform.a > 0 {
+                v.transform = v.transform.scaledBy(x: -1, y: 1)
+            }
+        }
         let id = ObjectIdentifier(menu)
         if !logged.contains(id), !found.isEmpty {
             logged.insert(id)
