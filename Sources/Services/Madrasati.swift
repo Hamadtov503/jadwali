@@ -120,7 +120,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     private func save() {
         let s = Saved(lessons: lessons, lessonsDate: lessonsDate, schoolIdEnc: schoolIdEnc,
                       lessonTrees: lessonTrees, treesDate: treesDate,
-                      courseNames: courseNameCache, attendance: attendance)
+                      attendance: attendance, courseNames: courseNameCache)
         guard let data = try? JSONEncoder().encode(s) else { return }
         try? data.write(to: fileURL, options: .atomic)
         var url = fileURL
