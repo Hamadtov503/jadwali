@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UITableView.appearance().backgroundColor = Theme.uiBackground
         UICollectionView.appearance().backgroundColor = Theme.uiBackground
         UNUserNotificationCenter.current().delegate = self
+        EditMenuFix.start()   // قائمة النسخ واللصق المعكوسة
         clearLaunchSnapshotCache()
         _ = Store.shared
         return true

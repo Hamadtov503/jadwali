@@ -141,7 +141,10 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     /// اتجاه التطبيق ونافذة الويب في «ردود مدرستي» (للتحقق من سبب انعكاس قائمة النسخ).
-    func noteDirection() { note(webView.directionReport) }
+    func noteDirection() {
+        note(webView.directionReport)
+        EditMenuFix.onReport = { [weak self] s in self?.note(s) }
+    }
 
     private func note(_ s: String) {
         diagnostics.append(s.count > 3000 ? String(s.prefix(3000)) + "…" : s)

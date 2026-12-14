@@ -340,7 +340,6 @@ struct SheetTopBar: View {
 struct MadrasatiLoginView: View {
     var body: some View {
         MadrasatiWebView()
-            .safeAreaInset(edge: .top) { WebDirectionPicker().padding(.horizontal, 12).padding(.vertical, 6).background(Theme.bg) }
             .onAppear {
                 let m = Madrasati.shared
                 m.noteDirection()
@@ -370,7 +369,6 @@ struct MadrasatiDiagnostics: View {
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.deepBrown))
                 }
                 .buttonStyle(.plain)
-                WebDirectionPicker()
                 if m.diagnostics.isEmpty {
                     Text("لا توجد ردود بعد").foregroundColor(Theme.muted)
                 }
@@ -879,22 +877,3 @@ struct LessonPrep: View {
     }
 }
 
-/// تجربة مؤقتة لاتجاه نافذة الويب (قائمة النسخ واللصق المعكوسة): يُطبّق فورًا ويُحفظ.
-struct WebDirectionPicker: View {
-    @State private var direction = QuietWebView.Direction.current
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.left.and.right.text.vertical")
-                .foregroundColor(Theme.deepBrown)
-                .accessibilityLabel("اتجاه نافذة الويب")
-            ForEach(QuietWebView.Direction.allCases, id: \.rawValue) { d in
-                Chip(title: d.title, selected: direction == d) {
-                    direction = d
-                    QuietWebView.Direction.current = d
-                    Madrasati.shared.noteDirection()
-                }
-            }
-        }
-    }
-}
