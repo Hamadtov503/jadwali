@@ -103,7 +103,7 @@ struct OnboardingView: View {
                 .frame(width: 92, height: 92)
                 .padding(18)
                 .background(Circle().fill(Theme.deepBrown))
-            Text(tr("اللغة:", "Language:"))
+            Text(tr("لغتك المفضلة:", "Preferred language:"))
                 .font(.custom("ArefRuqaa-Bold", size: 32))
                 .foregroundColor(Theme.burgundy)
             HStack(spacing: 14) {
@@ -275,11 +275,11 @@ struct LanguageCard: View {
 
     var body: some View {
         Button(action: action) {
-            // مستطيل منخفض: الحرف بجانب اسم اللغة.
+            // مستطيل منخفض: علم البلد بجانب اسم اللغة.
             HStack(spacing: 10) {
-                Text(language == .ar ? "ع" : "En")
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundColor(selected ? .white : Theme.deepBrown)
+                Text(language == .ar ? "🇸🇦" : "🇺🇸")
+                    .font(.system(size: 26))
+                    .accessibilityHidden(true)
                 Text(language.title)
                     .font(.system(.headline, design: .rounded).weight(.bold))
                     .foregroundColor(selected ? .white : Theme.fg)
