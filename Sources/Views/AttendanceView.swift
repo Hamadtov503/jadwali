@@ -388,7 +388,7 @@ struct MadrasatiDiagnostics: View {
     }
 }
 
-/// شاشة تحضير حصة: الكل حاضر، والضغط على «غائب» لكل طالب (بدون عذر). لا «متأخر»: المعلم لا يحتاجه.
+/// شاشة تحضير حصة: الكل حاضر، والضغط على «غائب» لكل طالب (بعذر). لا «متأخر»: المعلم لا يحتاجه.
 struct LectureAttendance: View {
     let lesson: MLesson
     var onSaved: () -> Void = {}

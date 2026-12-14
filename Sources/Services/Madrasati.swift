@@ -773,8 +773,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         });
         for (const i of absent) {
           pick('input[name="Attend[' + i + ']"][value="12"]');
-          // غائب بدون عذر (٢). يظهر هذا الاختيار في div.have-reason بعد اختيار غائب.
-          pick('input[name="List[' + i + '].AttendStatusId"][value="2"]');
+          // غائب بعذر (١) بطلب المعلم (كان بدون عذر ٢). يظهر هذا الاختيار في div.have-reason بعد اختيار غائب.
+          pick('input[name="List[' + i + '].AttendStatusId"][value="1"]');
         }
         for (const i of late) {
           pick('input[name="Attend[' + i + ']"][value="34"]');
