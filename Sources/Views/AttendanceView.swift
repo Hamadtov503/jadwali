@@ -401,6 +401,8 @@ struct LectureAttendance: View {
     @State private var confirmSend = false
     @State private var saving = false
     @State private var savedMessage: String?
+    /// الحفظ لم يُسجَّل في مدرستي.
+    @State private var failMessage: String?
     /// الحفظ تم (من زر التطبيق أو من الصفحة نفسها).
     @State private var finished = false
     /// آخر عدد قرأناه من صفحة التحضير (الطلاب، الغائبون): يُعرض بعد انتقال الصفحة عند الحفظ منها.
@@ -470,6 +472,11 @@ struct LectureAttendance: View {
                 MessagePopup(text: t) { savedMessage = nil; onSaved() }
                     .zIndex(4)
             }
+
+            if let t = failMessage {
+                MessagePopup(text: t) { failMessage = nil }
+                    .zIndex(4)
+            }
         }
         .task {
             await openPage()
@@ -520,14 +527,29 @@ struct LectureAttendance: View {
         .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.green.opacity(0.12)))
     }
 
-    /// الحفظ نجح: تُحفظ الأعداد (بلا أسماء) وتظهر رسالة «تم التحضير».
-    private func succeed(present: Int, absent: Int) {
+    /// انتقلت الصفحة بعد الحفظ: نتأكد من مدرستي نفسها (بإعادة فتح الحصة) أن الحضور سُجّل، ثم تُحفظ
+    /// الأعداد كما في مدرستي (بلا أسماء) وتظهر «تم التحضير». إن لم يُسجَّل تُعرض الصفحة ليعيد المعلم الحفظ.
+    private func succeed(present: Int, absent: Int) async {
         guard !finished else { return }
         finished = true
-        m.markRecorded(lesson, present: present, absent: absent)
+        saving = true
+        let v = await m.verifyRecorded(lesson)
+        saving = false
+        if let v = v, !v.recorded {
+            finished = false
+            lastCounts = (v.total, v.absent)
+            withAnimation { showPage = true }
+            failMessage = tr("لم يُحفظ التحضير في مدرستي. اضغط «حفظ» مرة ثانية، أو احفظ من الصفحة.",
+                             "Attendance wasn't saved in Madrasati. Press “Save” again, or save from the page.")
+            return
+        }
+        // الأعداد كما سجّلتها مدرستي إن قُرئت.
+        let a = v?.absent ?? absent
+        let p = v.map { $0.total - $0.absent } ?? present
+        m.markRecorded(lesson, present: p, absent: a)
         withAnimation { showPage = false }
-        savedMessage = tr("تم التحضير في مدرستي\nحاضر \(Fmt.n(present)) · غائب \(Fmt.n(absent))",
-                          "Attendance saved in Madrasati\n\(present) present · \(absent) absent")
+        savedMessage = tr("تم التحضير في مدرستي\nحاضر \(Fmt.n(p)) · غائب \(Fmt.n(a))",
+                          "Attendance saved in Madrasati\n\(p) present · \(a) absent")
     }
 
     /// يتابع صفحة التحضير: إن حفظ المعلم من الصفحة نفسها (مثل كتابة سبب التعديل) فانتقلت
@@ -540,7 +562,7 @@ struct LectureAttendance: View {
             guard let p = m.webView.url?.path.lowercased(), !p.contains("attendstudents"),
                   !p.contains("managelecture"), !p.contains("login"), !p.contains("errors"),
                   let c = lastCounts else { continue }
-            succeed(present: c.total - c.absent, absent: c.absent)
+            await succeed(present: c.total - c.absent, absent: c.absent)
         }
     }
 
@@ -639,7 +661,7 @@ struct LectureAttendance: View {
                 case .saved:
                     let total = info?.students.count ?? 0
                     let absent = marks.values.filter { $0 == .absent }.count
-                    succeed(present: total - absent, absent: absent)
+                    await succeed(present: total - absent, absent: absent)
                 case .noButton:
                     error = tr("لم أجد زر «حفظ» في الصفحة.", "The “Save” button wasn't found on the page.")
                 case .needsReason, .unknown:

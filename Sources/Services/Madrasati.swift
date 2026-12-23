@@ -874,12 +874,15 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         b.scrollIntoView({block: 'center'});
         b.click();
         const m = document.querySelector('#absenceAlertModal');
-        for (let i = 0; i < 20; i++) {
+        // النافذة قد تتأخر (تتحقق الصفحة أولًا): ننتظرها حتى ٦ ثوانٍ.
+        for (let i = 0; i < 40; i++) {
           await new Promise(r => setTimeout(r, 150));
           if (m && m.classList.contains('show')) break;
         }
         if (!(m && m.classList.contains('show'))) return JSON.stringify({state: 'pressed'});
-        if (m.querySelector('#editReason') || m.querySelector('#DirectorRecordReason')) return JSON.stringify({state: 'needsReason'});
+        // حقل السبب قد يكون في النافذة مخفيًا؛ يُطلب فقط إن كان ظاهرًا.
+        const shown = e => e && e.offsetParent !== null;
+        if (shown(m.querySelector('#editReason')) || shown(m.querySelector('#DirectorRecordReason'))) return JSON.stringify({state: 'needsReason'});
         const c = m.querySelector('#btnConfirmAbsenceAlert');
         if (!c) return JSON.stringify({state: 'needsReason'});
         c.click();
@@ -900,6 +903,27 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     enum SaveState { case noButton, saved, needsReason, unknown }
+
+    /// بعد الحفظ: يفتح صفحة الحصة ثانية ويتأكد أن مدرستي سجّلت الحضور (نموذج التعديل UpdateAttendStudents)،
+    /// ويقرأ عدد الطلاب والغائبين كما حُفظ. قراءة فقط. nil إن تعذّرت القراءة.
+    func verifyRecorded(_ l: MLesson) async -> (recorded: Bool, total: Int, absent: Int)? {
+        guard let url = lectureURL(l) else { return nil }
+        do {
+            try await load(url)
+            await waitForRows()
+            let raw = try await js(Self.absentIndicesJS + """
+            return JSON.stringify({recorded: !!document.querySelector('form#UpdateAttendStudents'),
+              rows: document.querySelectorAll('tr.attend-row').length, absent: absentIdx.length});
+            """)
+            note("تحقق الحفظ \(l.className) الحصة \(l.slot): \(raw)")
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+                  let rows = obj["rows"] as? Int, rows > 0 else { return nil }
+            return ((obj["recorded"] as? Bool) ?? false, rows, (obj["absent"] as? Int) ?? 0)
+        } catch {
+            note("تحقق الحفظ: \(error.localizedDescription)")
+            return nil
+        }
+    }
 
     // MARK: - غياب اليوم (للإرسال إلى WE CAN)
 
