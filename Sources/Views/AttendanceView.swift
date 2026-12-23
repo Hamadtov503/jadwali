@@ -403,6 +403,9 @@ struct LectureAttendance: View {
     @State private var savedMessage: String?
     /// الحفظ لم يُسجَّل في مدرستي.
     @State private var failMessage: String?
+    /// مدرستي تطلب «سبب التعديل» قبل الحفظ؛ يكتبه المعلم هنا (بالعربية لأنه يُحفظ في مدرستي).
+    @State private var askReason = false
+    @State private var reason = "رصد حضور الحصة"
     /// الحفظ تم (من زر التطبيق أو من الصفحة نفسها).
     @State private var finished = false
     /// آخر عدد قرأناه من صفحة التحضير (الطلاب، الغائبون): يُعرض بعد انتقال الصفحة عند الحفظ منها.
@@ -420,7 +423,7 @@ struct LectureAttendance: View {
                     Text(e).foregroundColor(.red).multilineTextAlignment(.center).padding()
                     Spacer()
                 } else if let info = info {
-                    if info.recorded || m.isRecorded(lesson) {
+                    if m.isRecorded(lesson) {
                         recordedBanner
                             .padding(.horizontal, 16)
                             .padding(.bottom, 8)
@@ -460,6 +463,13 @@ struct LectureAttendance: View {
                 ConfirmPopup(title: tr("حفظ التحضير في مدرستي؟", "Save attendance in Madrasati?"), icon: "checkmark",
                              onYes: { send() },
                              onDismissed: { confirmSend = false })
+                    .zIndex(3)
+            }
+
+            if askReason {
+                ReasonPopup(reason: $reason,
+                            onSave: { sendReason() },
+                            onDismissed: { askReason = false })
                     .zIndex(3)
             }
 
@@ -527,25 +537,21 @@ struct LectureAttendance: View {
         .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.green.opacity(0.12)))
     }
 
-    /// انتقلت الصفحة بعد الحفظ: نتأكد من مدرستي نفسها (بإعادة فتح الحصة) أن الحضور سُجّل، ثم تُحفظ
-    /// الأعداد كما في مدرستي (بلا أسماء) وتظهر «تم التحضير». إن لم يُسجَّل تُعرض الصفحة ليعيد المعلم الحفظ.
-    private func succeed(present: Int, absent: Int) async {
+    /// انتقلت الصفحة بعد الحفظ: نتأكد من جدول مدرستي (HasAttendance) أن الحضور سُجّل، ثم تُحفظ الأعداد
+    /// (بلا أسماء) وتظهر «تم التحضير». إن لم يُسجَّل تُعاد صفحة الحصة ليعيد المعلم الحفظ.
+    private func succeed(present p: Int, absent a: Int) async {
         guard !finished else { return }
         finished = true
         saving = true
-        let v = await m.verifyRecorded(lesson)
+        let recorded = await m.verifyRecorded(lesson)
         saving = false
-        if let v = v, !v.recorded {
+        if recorded == false {
             finished = false
-            lastCounts = (v.total, v.absent)
-            withAnimation { showPage = true }
-            failMessage = tr("لم يُحفظ التحضير في مدرستي. اضغط «حفظ» مرة ثانية، أو احفظ من الصفحة.",
-                             "Attendance wasn't saved in Madrasati. Press “Save” again, or save from the page.")
+            await openPage()
+            failMessage = tr("لم يُحفظ التحضير في مدرستي. اضغط «حفظ» مرة ثانية.",
+                             "Attendance wasn't saved in Madrasati. Press “Save” again.")
             return
         }
-        // الأعداد كما سجّلتها مدرستي إن قُرئت.
-        let a = v?.absent ?? absent
-        let p = v.map { $0.total - $0.absent } ?? present
         m.markRecorded(lesson, present: p, absent: a)
         withAnimation { showPage = false }
         savedMessage = tr("تم التحضير في مدرستي\nحاضر \(Fmt.n(p)) · غائب \(Fmt.n(a))",
@@ -657,19 +663,94 @@ struct LectureAttendance: View {
             defer { saving = false }
             do {
                 _ = try await m.fill(marks)
-                switch try await m.pressSave() {
-                case .saved:
-                    let total = info?.students.count ?? 0
-                    let absent = marks.values.filter { $0 == .absent }.count
-                    await succeed(present: total - absent, absent: absent)
-                case .noButton:
-                    error = tr("لم أجد زر «حفظ» في الصفحة.", "The “Save” button wasn't found on the page.")
-                case .needsReason, .unknown:
-                    withAnimation { showPage = true }
-                }
+                await handle(try await m.pressSave())
             } catch {
                 self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
+        }
+    }
+
+    /// مدرستي طلبت «سبب التعديل»: يُرسل ما كتبه المعلم ويُضغط «حفظ» في نافذتها.
+    private func sendReason() {
+        Task {
+            saving = true
+            defer { saving = false }
+            do {
+                await handle(try await m.confirmReason(reason))
+            } catch {
+                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
+    }
+
+    private func handle(_ state: Madrasati.SaveState) async {
+        switch state {
+        case .saved:
+            let total = info?.students.count ?? 0
+            let absent = marks.values.filter { $0 == .absent }.count
+            await succeed(present: total - absent, absent: absent)
+        case .noButton:
+            error = tr("لم أجد زر «حفظ» في الصفحة.", "The “Save” button wasn't found on the page.")
+        case .needsReason:
+            askReason = true
+        case .rejected(let msg):
+            // رسالة مدرستي نفسها (بالعربية)، مثل «لا يوجد تعديلات للحفظ».
+            failMessage = msg.isEmpty ? tr("رفضت مدرستي الحفظ.", "Madrasati refused the save.") : msg
+        case .unknown:
+            withAnimation { showPage = true }
+        }
+    }
+}
+
+/// «سبب التعديل» الذي تطلبه مدرستي قبل حفظ الحضور (حتى ١٦٠ حرفًا، وتعديل واحد في اليوم).
+private struct ReasonPopup: View {
+    @Binding var reason: String
+    var onSave: () -> Void
+    var onDismissed: () -> Void
+
+    var body: some View {
+        PopupShell(onDismissed: onDismissed) { close in
+            VStack(spacing: 14) {
+                Text(tr("سبب التعديل", "Reason for the change"))
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundColor(Theme.fg)
+                Text(tr("لن تتمكن من تعديل الحضور مرة أخرى اليوم", "You won't be able to change attendance again today"))
+                    .font(.footnote)
+                    .foregroundColor(Theme.muted)
+                    .multilineTextAlignment(.center)
+                TextField("", text: $reason)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
+                    .onChange(of: reason) { v in if v.count > 160 { reason = String(v.prefix(160)) } }
+                HStack(spacing: 10) {
+                    Button { close { onSave() } } label: {
+                        Text(tr("حفظ", "Save"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.deepBrown))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(reason.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button { close(nil) } label: {
+                        Text(tr("رجوع", "Back"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(Theme.fg)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(20)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Theme.surface)
+                    .shadow(color: Color.black.opacity(0.18), radius: 24, x: 0, y: 10)
+            )
+            .padding(.horizontal, 32)
         }
     }
 }

@@ -645,9 +645,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                        start: clock(str(d, "StartTime")),
                        end: clock(str(d, "EndTime")),
                        dateTicks: str(d, "DateTicks"),
-                       // الصفحة تعرض «تم رصد الحضور» حين AttendStudentCount > 0.
-                       hasAttendance: ["true", "1"].contains(str(d, "HasAttendance").lowercased())
-                           || (Int(str(d, "AttendStudentCount")) ?? 0) > 0,
+                       // رصد المعلم نفسه. لا AttendStudentCount: يشمل غياب المدرسة اليومي (الحالة ٦) قبل رصد المعلم.
+                       hasAttendance: ["true", "1"].contains(str(d, "HasAttendance").lowercased()),
                        schoolIdDec: str(d, "SchoolIdDec"),
                        scheduleId: str(d, "Id").isEmpty ? nil : str(d, "Id"),
                        lectureClassIdEnc: str(d, "LectureClassIdEnc").isEmpty ? nil : str(d, "LectureClassIdEnc"))
@@ -705,8 +704,6 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var message: String = ""
         /// الصفحة خارج الحساب (انتهت الجلسة).
         var outside: Bool = false
-        /// رُصد حضور هذه الحصة من قبل (نموذج التعديل UpdateAttendStudents).
-        var recorded: Bool = false
         /// أرقام الغائبين المسجلين في الصفحة (List[i]).
         var absent: [Int] = []
     }
@@ -773,7 +770,6 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
           students: students,
           // أول رصد: SaveAttendStudents، وبعد الرصد (تعديل): UpdateAttendStudents.
           hasForm: !!document.querySelector('form#SaveAttendStudents, form#UpdateAttendStudents'),
-          recorded: !!document.querySelector('form#UpdateAttendStudents'),
           absent: absentIdx,
           // زر «متأخر» موجود دائمًا لكن مدرستي تخفيه (display:none) حين لا تسمح به؛ نتبع ما تعرضه.
           hasLate: Array.from(document.querySelectorAll('input[name^="Attend["][value="34"]'))
@@ -800,7 +796,6 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var info = PageInfo(students: students,
                             hasForm: (obj["hasForm"] as? Bool) ?? false,
                             hasLate: (obj["hasLate"] as? Bool) ?? false)
-        info.recorded = (obj["recorded"] as? Bool) ?? false
         info.absent = (obj["absent"] as? [Int]) ?? []
         if students.isEmpty {
             info.message = (obj["msg"] as? String) ?? ""
@@ -832,9 +827,14 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
         // الجميع حاضر أولًا (القيمة الافتراضية ٠)
         document.querySelectorAll('input[name^="Attend["][value="0"]').forEach(el => {
+          const n = (el.name.match(/\\[(\\d+)\\]/) || [])[1];
+          if (n !== undefined && absent.includes(parseInt(n))) return;
           el.click(); el.checked = true; el.dispatchEvent(new Event('change', {bubbles: true}));
         });
         for (const i of absent) {
+          // غائب مسجّل من قبل (مثل غياب المدرسة اليومي، الحالة ٦) يبقى كما هو.
+          const cur = document.querySelector('input[name="Attend[' + i + ']"]:checked');
+          if (cur && cur.value === '12') continue;
           pick('input[name="Attend[' + i + ']"][value="12"]');
           // غائب بعذر (١) بطلب المعلم (كان بدون عذر ٢). يظهر هذا الاختيار في div.have-reason بعد اختيار غائب.
           pick('input[name="List[' + i + '].AttendStatusId"][value="1"]');
@@ -867,8 +867,11 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// بأسماء الغائبين وزر «حفظ» ثانٍ (#btnConfirmAbsenceAlert) فنضغطه أيضًا، إلا إن طلبت سببًا للتعديل
     /// (#editReason أو #DirectorRecordReason) فيكتبه المعلم بنفسه في الصفحة.
     /// بعد النجاح تنتقل الصفحة إلى redirectUrl (صفحة الجدول)، والأخطاء تظهر في رسالة الصفحة (showMessage) لا في alert.
+    /// مدرستي (منذ ديسمبر ٢٠٢٦) تفتح كل حصة بنموذج التعديل (isUpdate) لأن غياب المدرسة اليومي مسجّل فيها،
+    /// فنافذة «حفظ التعديلات؟» تطلب «سبب التعديل» دائمًا (حتى ١٦٠ حرفًا) وتسمح بتعديل واحد في اليوم:
+    /// `pressSave` يعيد `.needsReason`، ثم يكتب المعلم السبب في التطبيق و`confirmReason` يكمل الحفظ.
     func pressSave() async throws -> SaveState {
-        let raw = try await js("""
+        let raw = try await js(Self.trackMessageJS + """
         const b = document.querySelector('button[name="SendAttend"]');
         if (!b) return JSON.stringify({state: 'noButton'});
         b.scrollIntoView({block: 'center'});
@@ -879,10 +882,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
           await new Promise(r => setTimeout(r, 150));
           if (m && m.classList.contains('show')) break;
         }
-        if (!(m && m.classList.contains('show'))) return JSON.stringify({state: 'pressed'});
-        // حقل السبب قد يكون في النافذة مخفيًا؛ يُطلب فقط إن كان ظاهرًا.
-        const shown = e => e && e.offsetParent !== null;
-        if (shown(m.querySelector('#editReason')) || shown(m.querySelector('#DirectorRecordReason'))) return JSON.stringify({state: 'needsReason'});
+        if (!(m && m.classList.contains('show'))) return JSON.stringify({state: 'pressed', msg: window.__jadwaliMsg});
+        // الصفحة تطلب السبب متى وُجد الحقل في النافذة (confirmAbsenceAlert يفحص وجوده لا ظهوره).
+        if (m.querySelector('#editReason') || m.querySelector('#DirectorRecordReason')) return JSON.stringify({state: 'needsReason'});
         const c = m.querySelector('#btnConfirmAbsenceAlert');
         if (!c) return JSON.stringify({state: 'needsReason'});
         c.click();
@@ -891,34 +893,72 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         note("حفظ: \(raw)")
         if raw.contains("\"noButton\"") { return .noButton }
         if raw.contains("\"needsReason\"") { return .needsReason }
-        // النجاح: تنتقل الصفحة من صفحة التحضير إلى صفحة الجدول.
-        for _ in 0..<40 {
+        return await waitForLeave()
+    }
+
+    /// يكتب سبب التعديل (كتبه المعلم في التطبيق) في نافذة «حفظ التعديلات؟» ويضغط «حفظ» فيها.
+    func confirmReason(_ reason: String) async throws -> SaveState {
+        let text = String(reason.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+        let quoted = String(data: try JSONSerialization.data(withJSONObject: [text]), encoding: .utf8) ?? "[\"\"]"
+        let raw = try await js(Self.trackMessageJS + """
+        const reason = \(quoted)[0];
+        const m = document.querySelector('#absenceAlertModal');
+        if (!m) return JSON.stringify({state: 'noModal'});
+        for (const sel of ['#editReason', '#DirectorRecordReason']) {
+          const el = m.querySelector(sel);
+          if (!el) continue;
+          el.value = reason;
+          el.dispatchEvent(new Event('input', {bubbles: true}));
+          el.dispatchEvent(new Event('change', {bubbles: true}));
+        }
+        const c = m.querySelector('#btnConfirmAbsenceAlert');
+        if (!c) return JSON.stringify({state: 'noButton'});
+        c.click();
+        return JSON.stringify({state: 'confirmed'});
+        """)
+        note("حفظ بسبب: \(raw)")
+        if !raw.contains("\"confirmed\"") { return .noButton }
+        return await waitForLeave()
+    }
+
+    /// يسجّل آخر رسالة تعرضها الصفحة (showMessage) في `window.__jadwaliMsg` لنعرف الرفض وسببه.
+    private static let trackMessageJS = """
+    window.__jadwaliMsg = null;
+    if (typeof window.showMessage === 'function' && !window.__jadwaliWrapped) {
+      const orig = window.showMessage;
+      window.showMessage = function (type, msg) { window.__jadwaliMsg = {type: String(type), msg: String(msg || '')}; return orig.apply(this, arguments); };
+      window.__jadwaliWrapped = true;
+    }
+    """
+
+    /// بعد «حفظ»: النجاح أن تنتقل الصفحة إلى صفحة الجدول؛ رسالة من الصفحة غير ١ = رفض.
+    private func waitForLeave() async -> SaveState {
+        for _ in 0..<60 {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if let p = webView.url?.path.lowercased(), !p.contains("attendstudents"), !p.contains("managelecture") {
                 note("حُفظ التحضير: \(p)")
                 return .saved
             }
+            if let raw = try? await js("return JSON.stringify(window.__jadwaliMsg || null);"),
+               let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: String],
+               let type = obj["type"], type != "1" {
+                note("رفض الحفظ: \(raw)")
+                return .rejected(obj["msg"] ?? "")
+            }
         }
         return .unknown
     }
 
-    enum SaveState { case noButton, saved, needsReason, unknown }
+    enum SaveState { case noButton, saved, needsReason, rejected(String), unknown }
 
-    /// بعد الحفظ: يفتح صفحة الحصة ثانية ويتأكد أن مدرستي سجّلت الحضور (نموذج التعديل UpdateAttendStudents)،
-    /// ويقرأ عدد الطلاب والغائبين كما حُفظ. قراءة فقط. nil إن تعذّرت القراءة.
-    func verifyRecorded(_ l: MLesson) async -> (recorded: Bool, total: Int, absent: Int)? {
-        guard let url = lectureURL(l) else { return nil }
+    /// بعد الحفظ: يتأكد من جدول مدرستي (GetCal، HasAttendance) أن رصد هذه الحصة سُجّل. قراءة فقط. nil إن تعذّرت القراءة.
+    func verifyRecorded(_ l: MLesson) async -> Bool? {
         do {
-            try await load(url)
-            await waitForRows()
-            let raw = try await js(Self.absentIndicesJS + """
-            return JSON.stringify({recorded: !!document.querySelector('form#UpdateAttendStudents'),
-              rows: document.querySelectorAll('tr.attend-row').length, absent: absentIdx.length});
-            """)
-            note("تحقق الحفظ \(l.className) الحصة \(l.slot): \(raw)")
-            guard let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
-                  let rows = obj["rows"] as? Int, rows > 0 else { return nil }
-            return ((obj["recorded"] as? Bool) ?? false, rows, (obj["absent"] as? Int) ?? 0)
+            try await openTimetable()
+            let day = try await getCal(Date())
+            let found = day.rows.compactMap(Self.lesson).first { $0.id == l.id }
+            note("تحقق الحفظ \(l.className) الحصة \(l.slot): \(found.map { $0.hasAttendance ? "سُجّل" : "لم يُسجَّل" } ?? "لم أجد الحصة")")
+            return found?.hasAttendance
         } catch {
             note("تحقق الحفظ: \(error.localizedDescription)")
             return nil
