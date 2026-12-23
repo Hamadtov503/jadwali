@@ -531,20 +531,26 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                 note("لم أجد رابط الجدول في \(webView.url?.path ?? "؟"): \(links)")
             }
             note("رابط الجدول: \(href)")
-            if let last = href.split(separator: "/").last, href.contains("/TimeTable/Index/") {
+            if let last = href.split(separator: "/").last, href.lowercased().contains("/timetable/index/") {
                 schoolIdEnc = String(last)
                 save()
             }
         }
         guard let sid = schoolIdEnc else { throw MadrasatiError.noSchool }
-        try await load(Self.base.appendingPathComponent("Teacher/TimeTable/Index/\(sid)"))
+        let timetable = Self.base.appendingPathComponent("Teacher/TimeTable/Index/\(sid)")
+        try await load(timetable)
+        // كل دخول موحّد يفتح الحساب بدور وليّ الأمر (لا حصص في الجدول): ننتقل لدور المعلم ثم نعيد فتحه.
+        if await clearlyInside(), try await isTeacherRole() == false {
+            try await switchToTeacher(schoolId: sid)
+            try await load(timetable)
+        }
     }
 
     /// رابط صفحة الجدول في الصفحة المفتوحة (قد تبنيه الصفحة بعد التحميل، فننتظر قليلًا).
     private func timetableLink() async throws -> String {
         try await js("""
         for (let k = 0; k < 15; k++) {
-          const a = document.querySelector('a[href*="/TimeTable/Index/"]');
+          const a = document.querySelector('a[href*="/TimeTable/Index/" i]');
           if (a) return a.getAttribute('href');
           await new Promise(r => setTimeout(r, 200));
         }
@@ -753,6 +759,12 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     func openLecture(_ l: MLesson) async throws -> PageInfo {
         guard let url = lectureURL(l) else { throw MadrasatiError.failed(tr("حدّث حصص اليوم من مدرستي ثم افتح الحصة.", "Update today's lessons from Madrasati, then open the lesson.")) }
         try await load(url)
+        // بدور وليّ الأمر تعيد مدرستي الرابط إلى الجدول: ننتقل لدور المعلم ونعيد فتح الحصة.
+        if webView.url?.path.lowercased().contains("attendstudents") != true, await clearlyInside(),
+           try await isTeacherRole() == false {
+            try await switchToTeacher(schoolId: l.schoolIdDec)
+            try await load(url)
+        }
         await waitForRows()
         let raw = try await js(Self.absentIndicesJS + """
         const rows = Array.from(document.querySelectorAll('tr.attend-row'));
