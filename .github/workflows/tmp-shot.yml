@@ -1,0 +1,26 @@
+name: tmp shot
+on: {push: {branches: [tmp-update-shot]}}
+permissions: {contents: write}
+jobs:
+  shot:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - run: |
+          set -o pipefail
+          xcodebuild -project Jadwali.xcodeproj -scheme Jadwali -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" 
+          U=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot $U; xcrun simctl bootstatus $U
+          A=build/Build/Products/Debug-iphonesimulator/Jadwali.app
+          shot() { xcrun simctl launch --terminate-running-process $U com.hamad.jadwali; sleep 25; xcrun simctl io $U screenshot --type=jpeg $1; }
+          xcrun simctl install $U $A
+          xcrun simctl spawn $U defaults write com.hamad.jadwali userRole teacher
+          shot ar1.jpg; shot ar.jpg
+          xcrun simctl spawn $U defaults write com.hamad.jadwali appLanguage en
+          shot en.jpg
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 99999" $A/Info.plist
+          xcrun simctl install $U $A; shot newest.jpg
+          git checkout -q --orphan tmp-update-shots; git rm -rqf --cached .; git add -f ar.jpg en.jpg newest.jpg
+          git -c user.name=x -c user.email=x@x commit -qm shots; git push -f origin tmp-update-shots

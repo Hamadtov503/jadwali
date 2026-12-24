@@ -15,6 +15,7 @@ struct LaunchContainer: View {
     var body: some View {
         ZStack {
             RootView()
+                .modifier(UpdateBanner())
                 .id(langRaw)
             if showOnboarding {
                 OnboardingView {
