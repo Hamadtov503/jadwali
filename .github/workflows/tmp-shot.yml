@@ -4,23 +4,30 @@ permissions: {contents: write}
 jobs:
   shot:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen && xcodegen generate
+        with: {fetch-depth: 0}
+      - run: brew install xcodegen
       - run: |
-          set -o pipefail; set +e
-          xcodebuild -project Jadwali.xcodeproj -scheme Jadwali -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" 
+          set +e
+          mkdir -p /tmp/out
+          build() { xcodegen generate -q; xcodebuild -project Jadwali.xcodeproj -scheme Jadwali -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath $1 CODE_SIGN_IDENTITY=- build 2>&1 | grep -E "error:|BUILD"; }
+          build /tmp/new
+          git checkout -q 00fdb15; build /tmp/old
           U=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
-          xcrun simctl boot $U; xcrun simctl bootstatus $U
-          A=build/Build/Products/Debug-iphonesimulator/Jadwali.app
-          shot() { xcrun simctl terminate $U com.hamad.jadwali || true; for k in 1 2 3 4 5; do sleep 8; xcrun simctl launch $U com.hamad.jadwali && break; done; sleep 25; xcrun simctl io $U screenshot --type=jpeg $1; }
-          xcrun simctl install $U $A
-          xcrun simctl spawn $U defaults write com.hamad.jadwali userRole teacher
-          shot ar1.jpg; shot ar.jpg
+          xcrun simctl boot $U; xcrun simctl bootstatus $U > /dev/null
+          P=Build/Products/Debug-iphonesimulator/Jadwali.app
+          shot() { for k in 1 2 3 4 5; do sleep 5; xcrun simctl launch $U com.hamad.jadwali && break; done; sleep 30; xcrun simctl io $U screenshot --type=jpeg /tmp/out/$1.jpg; xcrun simctl terminate $U com.hamad.jadwali && echo "$1 was running" >> /tmp/out/log.txt || echo "$1 NOT running" >> /tmp/out/log.txt; }
+          xcrun simctl install $U /tmp/old/$P; xcrun simctl spawn $U defaults write com.hamad.jadwali userRole teacher
+          shot 1old; shot 2old
+          xcrun simctl install $U /tmp/new/$P
+          shot 3new; shot 4new
           xcrun simctl spawn $U defaults write com.hamad.jadwali appLanguage en
-          shot en.jpg
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 99999" $A/Info.plist
-          xcrun simctl install $U $A; shot newest.jpg
-          git checkout -q --orphan tmp-update-shots; git rm -rqf --cached .; git add -f *.jpg
+          shot 5en
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 99999" /tmp/new/$P/Info.plist; codesign -f -s - /tmp/new/$P
+          xcrun simctl install $U /tmp/new/$P; shot 6newest
+          ls ~/Library/Logs/DiagnosticReports >> /tmp/out/log.txt
+          i=0; for f in ~/Library/Logs/DiagnosticReports/Jadwali*; do i=$((i+1)); cp "$f" /tmp/out/crash$i.txt; done
+          git checkout -q --orphan tmp-update-shots; git rm -rqf .; cp /tmp/out/* .; git add -f *.jpg *.txt
           git -c user.name=x -c user.email=x@x commit -qm shots; git push -f origin tmp-update-shots
