@@ -3,8 +3,9 @@ on: {push: {branches: [tmp-update-shot]}}
 permissions: {contents: write}
 jobs:
   shot:
-    runs-on: macos-15
-    timeout-minutes: 40
+    strategy: {fail-fast: false, matrix: {os: [macos-15, macos-14, macos-15-intel]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -30,4 +31,4 @@ jobs:
           ls ~/Library/Logs/DiagnosticReports >> /tmp/out/log.txt
           i=0; for f in ~/Library/Logs/DiagnosticReports/Jadwali*; do i=$((i+1)); cp "$f" /tmp/out/crash$i.txt; done
           git checkout -q --orphan tmp-update-shots; git rm -rqf .; cp /tmp/out/* .; git add -f *.jpg *.txt
-          git -c user.name=x -c user.email=x@x commit -qm shots; git push -f origin tmp-update-shots
+          git -c user.name=x -c user.email=x@x commit -qm shots; git push -f origin HEAD:refs/heads/tmp-shots-${{ matrix.os }}
