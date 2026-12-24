@@ -3,7 +3,7 @@ on: {push: {branches: [tmp-update-shot]}}
 permissions: {contents: write}
 jobs:
   shot:
-    strategy: {fail-fast: false, matrix: {os: [macos-15, macos-14, macos-15-intel]}}
+    strategy: {fail-fast: false, matrix: {os: [macos-15, macos-26]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -16,7 +16,8 @@ jobs:
           build() { xcodegen generate -q; xcodebuild -project Jadwali.xcodeproj -scheme Jadwali -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath $1 CODE_SIGN_IDENTITY=- build 2>&1 | grep -E "error:|BUILD"; }
           build /tmp/new
           git checkout -q 00fdb15; build /tmp/old
-          U=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl list runtimes; xcodebuild -version
+          U=$(xcrun simctl list devices available | awk '/^-- iOS 26/{on=1;next} /^-- /{on=0} on&&/iPhone/' | head -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot $U; xcrun simctl bootstatus $U > /dev/null
           P=Build/Products/Debug-iphonesimulator/Jadwali.app
           shot() { for k in 1 2 3 4 5; do sleep 5; xcrun simctl launch $U com.hamad.jadwali && break; done; sleep 30; xcrun simctl io $U screenshot --type=jpeg /tmp/out/$1.jpg; xcrun simctl terminate $U com.hamad.jadwali && echo "$1 was running" >> /tmp/out/log.txt || echo "$1 NOT running" >> /tmp/out/log.txt; }
