@@ -14,7 +14,7 @@ jobs:
           U=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot $U; xcrun simctl bootstatus $U
           A=build/Build/Products/Debug-iphonesimulator/Jadwali.app
-          shot() { xcrun simctl launch --terminate-running-process $U com.hamad.jadwali; sleep 25; xcrun simctl io $U screenshot --type=jpeg $1; }
+          shot() { xcrun simctl terminate $U com.hamad.jadwali || true; for k in 1 2 3 4 5; do sleep 8; xcrun simctl launch $U com.hamad.jadwali && break; done; sleep 25; xcrun simctl io $U screenshot --type=jpeg $1; }
           xcrun simctl install $U $A
           xcrun simctl spawn $U defaults write com.hamad.jadwali userRole teacher
           shot ar1.jpg; shot ar.jpg
