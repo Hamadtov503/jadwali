@@ -3,13 +3,13 @@ on: {push: {branches: [tmp-update-shot]}}
 permissions: {contents: write}
 jobs:
   shot:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate
       - run: |
-          set -o pipefail
+          set -o pipefail; set +e
           xcodebuild -project Jadwali.xcodeproj -scheme Jadwali -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" 
           U=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | head -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot $U; xcrun simctl bootstatus $U
@@ -22,5 +22,5 @@ jobs:
           shot en.jpg
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 99999" $A/Info.plist
           xcrun simctl install $U $A; shot newest.jpg
-          git checkout -q --orphan tmp-update-shots; git rm -rqf --cached .; git add -f ar.jpg en.jpg newest.jpg
+          git checkout -q --orphan tmp-update-shots; git rm -rqf --cached .; git add -f *.jpg
           git -c user.name=x -c user.email=x@x commit -qm shots; git push -f origin tmp-update-shots
