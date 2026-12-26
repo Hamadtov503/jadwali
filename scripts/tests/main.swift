@@ -35,6 +35,8 @@ func swiftString(_ name: String) -> String {
     }
     func check(_ ok: Bool, _ what: String) { print(ok ? "✓" : "✗", what); if !ok { exit(1) } }
 
+    // أول تشغيل لـ WebKit على جهاز البناء بطيء جدًا (١٥ ث)؛ لا يُحسب من القياس.
+    try await d.loader.load(timeout: 90) { _ = $0.load(URLRequest(url: URL(string: base + "/slow?0")!)) }
     early = false
     let full = try await open("/slow?1")
     early = true
