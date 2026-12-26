@@ -142,6 +142,9 @@ struct SettingsView: View {
                         Toggle(isOn: notifyBinding(\.notifyAttendance)) {
                             label(tr("أخذ الغياب بعد بدء الحصة بدقيقة", "Take attendance 1 minute into a lesson"), "person.crop.circle.badge.checkmark", Theme.green)
                         }
+                        Toggle(isOn: notifyBinding(\.notifyWeekPrep)) {
+                            label(tr("تحضير الأسبوع القادم مساء الخميس", "Prepare next week on Thursday evening"), "checkmark.seal.fill", Theme.deepBrown)
+                        }
                     }
                 }
 

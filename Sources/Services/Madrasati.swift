@@ -80,8 +80,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     let webView: QuietWebView
-    private var navWaiter: CheckedContinuation<Void, Error>?
-    private var navToken = 0
+    /// صفحات مدرستي تُستعمل فور اكتمال محتواها؛ صفحات الدخول (خارجها) بعد اكتمال تحميلها.
+    private lazy var loader = PageLoader(webView) { $0?.host == Madrasati.base.host }
     private let fileURL: URL
 
     private struct Saved: Codable {
@@ -93,6 +93,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         /// عدد الحاضرين والغائبين في كل حصة حُضّرت من التطبيق (رقم الحصة ← [حاضر، غائب])، أرقام فقط.
         var attendance: [String: [Int]]? = nil
         var courseNames: [String: String]? = nil
+        /// غائبو اليوم في كل فصل (رقم الفصل ← أرقام الطلاب، بلا أسماء)، لبقية حصص الفصل اليوم فقط.
+        var absentToday: [String: [String]]? = nil
     }
 
     override init() {
@@ -114,13 +116,14 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             treesDate = s.treesDate
             courseNameCache = s.courseNames ?? [:]
             attendance = s.attendance ?? [:]
+            absentToday = s.absentToday ?? [:]
         }
     }
 
     private func save() {
         let s = Saved(lessons: lessons, lessonsDate: lessonsDate, schoolIdEnc: schoolIdEnc,
                       lessonTrees: lessonTrees, treesDate: treesDate,
-                      attendance: attendance, courseNames: courseNameCache)
+                      attendance: attendance, courseNames: courseNameCache, absentToday: absentToday)
         guard let data = try? JSONEncoder().encode(s) else { return }
         try? data.write(to: fileURL, options: .atomic)
         var url = fileURL
@@ -146,9 +149,18 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return (c[0], c[1])
     }
 
+    private var absentToday: [String: [String]] = [:]
+
+    /// أرقام الطلاب الذين حددهم المعلم غائبين في حصة سابقة اليوم للفصل نفسه.
+    func absentEarlier(for l: MLesson) -> Set<String> {
+        guard let d = lessonsDate, Calendar.current.isDateInToday(d) else { return [] }
+        return Set(absentToday[l.classRoomId] ?? [])
+    }
+
     /// بعد نجاح الحفظ: الحصة مُحضّرة، مع عدد الحاضرين والغائبين (أرقام فقط، بلا أسماء).
-    func markRecorded(_ l: MLesson, present: Int, absent: Int) {
+    func markRecorded(_ l: MLesson, present: Int, absent: Int, absentIds: [String]) {
         attendance[l.id] = [present, absent]
+        absentToday[l.classRoomId] = absentIds
         if let i = lessons.firstIndex(where: { $0.id == l.id }) { lessons[i].hasAttendance = true }
         save()
     }
@@ -171,7 +183,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     private func note(_ s: String) {
         diagnostics.append(s.count > 3000 ? String(s.prefix(3000)) + "…" : s)
-        if diagnostics.count > 12 { diagnostics.removeFirst(diagnostics.count - 12) }
+        if diagnostics.count > 30 { diagnostics.removeFirst(diagnostics.count - 30) }
     }
 
     // MARK: - WebView placement
@@ -205,22 +217,11 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// يبدأ انتقالًا (تحميل رابط أو إرسال نموذج من داخل الصفحة) وينتظر اكتماله.
     func navigate(_ start: @escaping (WKWebView) -> Void) async throws {
         parkIfNeeded()
-        navWaiter?.resume(throwing: MadrasatiError.failed("أُلغي التحميل"))
-        navWaiter = nil
-        navToken += 1
-        let token = navToken
-        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
-            navWaiter = c
-            start(webView)
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 40_000_000_000)
-                guard let self = self, self.navToken == token, let w = self.navWaiter else { return }
-                self.navWaiter = nil
-                w.resume(throwing: MadrasatiError.timeout)
-            }
-        }
+        let began = Date()
+        try await loader.load(start)
         let ok = await sessionActive()
         loggedIn = ok
+        note("⏱ \(webView.url?.path.split(separator: "/").prefix(3).joined(separator: "/") ?? "؟"): \(String(format: "%.1f", Date().timeIntervalSince(began))) ث")
         if !ok { throw MadrasatiError.notLoggedIn }
     }
 
@@ -231,10 +232,14 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         guard isOnSchoolSite else { return false }
         let state = (try? await js("""
         const has = s => { try { return !!document.querySelector(s); } catch (e) { return false; } };
-        const inside = has('a[href*="ChangeUserType"]') || has('a[href*="/Dashboards/"]')
+        const inside = () => has('a[href*="ChangeUserType"]') || has('a[href*="/Dashboards/"]')
           || has('a[href*="/TimeTable/"]') || has('a[href*="/Teacher/"]') || has('a[href*="/SchoolSchedule/"]')
           || has('a[href*="logoff" i]') || has('a[href*="logout" i]') || has('a[href*="signout" i]');
-        if (inside) return 'in';
+        for (let k = 0; k < 150; k++) {
+          if (inside()) return 'in';
+          if (document.readyState === 'complete') break;
+          await new Promise(r => setTimeout(r, 100));
+        }
         const login = has('input[type=password]') || has('a[href*="login" i]') || has('a[href*="/auth" i]')
           || has('a[href*="nafath" i]') || has('form[action*="login" i]');
         if (login) return 'out';
@@ -243,16 +248,17 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return state != "out"
     }
 
-    /// يتحقق من الدخول بفتح الصفحة الرئيسية للمعلم: إن تحوّلت إلى صفحة الدخول فالجلسة منتهية.
+    /// يتحقق من الدخول بفتح صفحة جدول المعلم: إن تحوّلت إلى صفحة الدخول فالجلسة منتهية.
     /// فحص واحد في كل مرة، ولا فحص أثناء مزامنة أو تحضير (يلغي تحميلهما: «أُلغي التحميل»).
     private var checking = false
 
     func checkLogin() async {
         guard !checking, !busy else { return }
+        if loggedIn == true, isOnSchoolSite, let t = loader.readyAt, Date().timeIntervalSince(t) < 300 { return }
         checking = true
         defer { checking = false }
-        let url = schoolIdEnc.flatMap { URL(string: "https://schools.madrasati.sa/SchoolManagment/Actions/Teacher/\($0)") }
-            ?? URL(string: "https://schools.madrasati.sa/Dashboards/Schools")!
+        // صفحة الجدول نفسها التي تحتاجها المزامنة بعد الفحص، فلا تُحمَّل صفحتان.
+        let url = schoolIdEnc.map(timetableURL) ?? Self.dashboard
         do {
             try await load(url)
             // الصفحة فُتحت، لكن الدخول لا يُعدّ إلا بدليل واضح من داخل الحساب (لا صفحة خطأ ولا الواجهة العامة).
@@ -279,24 +285,37 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return !(p.contains("login") || p.contains("account/signin") || p.contains("account/logon"))
     }
 
+    nonisolated func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        Task { @MainActor in self.loader.started(navigation) }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        Task { @MainActor in
+            self.captureSchoolId(from: webView.url)
+            self.loader.committed(navigation)
+        }
+    }
+
     nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Task { @MainActor in
             self.captureSchoolId(from: webView.url)
-            if self.navWaiter == nil { self.noteUserNavigation() }
-            if let w = self.navWaiter { self.navWaiter = nil; w.resume() }
+            if !self.loader.appDriven { self.noteUserNavigation() }
+            self.loader.finished(navigation)
         }
     }
 
     nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in
-            if let w = self.navWaiter { self.navWaiter = nil; w.resume(throwing: error) }
-        }
+        Task { @MainActor in self.loader.failed(navigation, error) }
     }
 
     nonisolated func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in
-            if let w = self.navWaiter { self.navWaiter = nil; w.resume(throwing: error) }
-        }
+        Task { @MainActor in self.loader.failed(navigation, error) }
+    }
+
+    /// الصفحة مفتوحة وجاهزة منذ أقل من ٥ دقائق: لا يُعاد تحميلها، فالبيانات نفسها تُطلب من جديد كل مرة.
+    private func isOpen(_ url: URL) -> Bool {
+        guard let t = loader.readyAt, Date().timeIntervalSince(t) < 300, let u = webView.url else { return false }
+        return u.path.lowercased() == url.path.lowercased() && u.query?.lowercased() == url.query?.lowercased()
     }
 
     /// رقم المدرسة المشفر من أي صفحة يفتحها المعلم: الجدول اليومي (/Teacher/TimeTable/Index/{id})، أو الأسبوعي
@@ -327,7 +346,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// لا يُعدّ دخولًا إلا بدليل واضح من داخل الحساب (رابط تغيير الدور أو الخروج)، لا من الصفحة العامة (/) ولا من
     /// صفحة تحويل عابرة؛ وإلا أُغلقت نافذة الدخول قبل أن يسجّل المعلم.
     private func noteUserNavigation() {
-        guard navWaiter == nil, !checking, isOnSchoolSite, loggedIn != true else { return }
+        guard !checking, isOnSchoolSite, loggedIn != true else { return }
         Task { @MainActor in
             if await self.clearlyInside() { self.loggedIn = true }
         }
@@ -338,9 +357,10 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         guard isOnSchoolSite, !path.isEmpty, path != "/", !path.lowercased().contains("/errors/") else { return false }
         let r = (try? await js("""
         const has = s => { try { return !!document.querySelector(s); } catch (e) { return false; } };
-        if (has('input[type=password]')) return 'no';
-        return (has('a[href*="ChangeUserType"]') || has('a[href*="logoff" i]') || has('a[href*="logout" i]')
-          || has('a[href*="signout" i]')) ? 'yes' : 'no';
+        const inside = () => has('a[href*="ChangeUserType"]') || has('a[href*="logoff" i]') || has('a[href*="logout" i]')
+          || has('a[href*="signout" i]');
+        for (let k = 0; k < 150 && !inside() && document.readyState !== 'complete'; k++) await new Promise(r => setTimeout(r, 100));
+        return !has('input[type=password]') && inside() ? 'yes' : 'no';
         """)) ?? "no"
         return r == "yes"
     }
@@ -378,6 +398,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             try await openTimetable()
             let now = Date()
             let day = try await getCal(now)
+            if let d = lessonsDate, !Calendar.current.isDateInToday(d) { absentToday = [:] }
             lessons = day.vacation ? [] : day.rows.compactMap(Self.lesson)
             lessonsDate = now
             // أعداد التحضير تبقى لحصص اليوم فقط.
@@ -501,6 +522,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     /// يفتح صفحة الجدول في مدرستي (منها #_hndSchoolId و #_hndlink).
     private func openTimetable() async throws {
+        // فحص الدخول يفتح الصفحة نفسها: ننتظره بدل إلغائه والبدء من جديد.
+        while checking { try await Task.sleep(nanoseconds: 100_000_000) }
         // رقم المدرسة المشفر: من رابط صفحة الجدول.
         if schoolIdEnc == nil {
             // الصفحة الرئيسية (/) قد تكون الواجهة العامة لمدرستي (بزر الدخول) حتى مع جلسة قائمة،
@@ -537,13 +560,17 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             }
         }
         guard let sid = schoolIdEnc else { throw MadrasatiError.noSchool }
-        let timetable = Self.base.appendingPathComponent("Teacher/TimeTable/Index/\(sid)")
-        try await load(timetable)
+        let timetable = timetableURL(sid)
+        if !isOpen(timetable) { try await load(timetable) }
         // كل دخول موحّد يفتح الحساب بدور وليّ الأمر (لا حصص في الجدول): ننتقل لدور المعلم ثم نعيد فتحه.
         if await clearlyInside(), try await isTeacherRole() == false {
             try await switchToTeacher(schoolId: sid)
             try await load(timetable)
         }
+    }
+
+    private func timetableURL(_ schoolId: String) -> URL {
+        Self.base.appendingPathComponent("Teacher/TimeTable/Index/\(schoolId)")
     }
 
     /// رابط صفحة الجدول في الصفحة المفتوحة (قد تبنيه الصفحة بعد التحميل، فننتظر قليلًا).
@@ -571,8 +598,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let items = dates.map { "[\(jsString(f.string(from: $0) + " 08:00:00")), '\(Weekdays.weekday(of: $0))']" }
             .joined(separator: ",")
         let raw = try await js("""
-        const sidEl = document.querySelector('#_hndSchoolId');
-        const sid = sidEl ? sidEl.value : '';
+        \(Self.schoolIdJS)
         const linkEl = document.querySelector('#_hndlink');
         const url = (linkEl && linkEl.value) || '/Teacher/TimeTable/GetCal';
         const out = await Promise.all([\(items)].map(async ([d, i]) => {
@@ -594,6 +620,13 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return try list.map { try parseGetCal($0) }
     }
 
+    /// `sid` من الصفحة؛ ننتظره إن كانت سكربتاتها لم تكتبه بعد.
+    private static let schoolIdJS = """
+    const sidOf = () => (document.querySelector('#_hndSchoolId') || {}).value || '';
+    for (let k = 0; k < 50 && !sidOf() && document.readyState !== 'complete'; k++) await new Promise(r => setTimeout(r, 100));
+    const sid = sidOf();
+    """
+
     private func getCal(_ date: Date) async throws -> (vacation: Bool, rows: [[String: Any]]) {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -602,8 +635,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let dateText = f.string(from: date) + " 08:00:00"
         let dayIndex = Weekdays.weekday(of: date)   // ٠ = الأحد
         let raw = try await js("""
-        const sidEl = document.querySelector('#_hndSchoolId');
-        const sid = sidEl ? sidEl.value : '';
+        \(Self.schoolIdJS)
         const body = new URLSearchParams();
         body.append('Date', \(jsString(dateText)));
         body.append('index', '\(dayIndex)');
@@ -1134,7 +1166,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             throw MadrasatiError.noSchool
         }
         // الصفحة مفتوحة من قبل (التنقل بين الأسابيع): لا نعيد تحميلها، فالطلب نفسه يحدد الأسبوع.
-        var ready = webView.url?.absoluteString == url.absoluteString
+        var ready = isOpen(url)
         if ready { ready = try await isTeacherRole() }
         if !ready {
             try await load(url)
@@ -1217,7 +1249,11 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// الحساب بدور المعلم؟ شعار الصفحة يشير إلى ChangeUserTypeToParentFromTeacher بدور المعلم، وإلى
     /// /Dashboards/Schools بدور وليّ الأمر. بدور وليّ الأمر يعيد GetTeacherSchedule «لايوجد جدول دراسي في هذه الفترة».
     private func isTeacherRole() async throws -> Bool {
-        try await js("return document.querySelector('a[href*=\"ChangeUserTypeToParentFromTeacher\"]') ? 'yes' : 'no';") == "yes"
+        try await js("""
+        const teacher = () => document.querySelector('a[href*="ChangeUserTypeToParentFromTeacher"]');
+        for (let k = 0; k < 150 && !teacher() && document.readyState !== 'complete'; k++) await new Promise(r => setTimeout(r, 100));
+        return teacher() ? 'yes' : 'no';
+        """) == "yes"
     }
 
     /// ينتقل إلى دور المعلم كما يفعل المعلم: رابط «الصفحة الرئيسية» للمدرسة في /Dashboards/Schools
@@ -1295,14 +1331,38 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             """)
         }
         let r = try await js("""
-        for (let k = 0; k < 100; k++) {
+        for (let k = 0; k < 250; k++) {
           if (document.querySelector('#LessonForm #SelectedUnitId') && typeof DrawTrees === 'function') return 'yes';
-          await new Promise(r => setTimeout(r, 200));
+          await new Promise(r => setTimeout(r, 80));
         }
         return 'no';
         """)
         if r != "yes" { throw MadrasatiError.failed(tr("لم تظهر صفحة إعداد الدرس", "The lesson preparation page didn't appear")) }
+        // قبل اختيار الدرس: تغيير نوع الدرس قد يعيد بناء قوائم المسار في الصفحة.
+        let mode = try await js(Self.lessonModeJS + Self.pickInPersonJS)
+        note("نوع الدرس: \(mode)")
     }
+
+    /// حقل «نوع الدرس» (LessonType) في صفحة الإعداد: ١ متزامن عن بعد (تيمز)، ٢ حضوري. `mode()` ما هو مختار الآن.
+    static let lessonModeJS = """
+    const types = Array.from(document.querySelectorAll('[name="LessonType"]'));
+    const label = e => { const l = e.closest('label') || (e.id && document.querySelector('label[for="' + e.id + '"]')); return l ? l.textContent.trim().replace(/\\s+/g, ' ') : ''; };
+    const radios = types.filter(e => e.type === 'radio');
+    const school = radios.find(e => label(e).includes('حضوري')) || radios.find(e => e.value === '2');
+    const mode = () => !types.length ? 'none'
+      : (radios.length ? !!(school && school.checked) : types[0].value === '2') ? 'school' : 'remote';
+    """
+
+    /// يختار «حضوري» (طلب المعلم: كل الدروس حضورية، والصفحة تبدأ بـ«عن بعد»).
+    static let pickInPersonJS = """
+    if (mode() === 'remote') {
+      const fire = e => e.dispatchEvent(new Event('change', {bubbles: true}));
+      if (school) { school.click(); if (!school.checked) { school.checked = true; fire(school); } }
+      else if (!radios.length) { types[0].value = '2'; fire(types[0]); }
+      await new Promise(r => setTimeout(r, 300));
+    }
+    return mode() + ' ' + JSON.stringify(types.map(e => [e.type, e.value, !!e.checked, label(e)]));
+    """
 
     /// يختار المسار ثم الوحدة ثم الدرس في قوائم صفحة الإعداد كما يفعل المعلم (DrawTrees لكل مستوى).
     private func applyChain(_ chain: [String]) async throws {
@@ -1310,7 +1370,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let r = try await js("""
         const chain = \(list);
         const wait = ms => new Promise(r => setTimeout(r, ms));
-        async function until(f, n = 75) { for (let k = 0; k < n; k++) { const v = f(); if (v) return v; await wait(200); } return null; }
+        async function until(f, n = 190) { for (let k = 0; k < n; k++) { const v = f(); if (v) return v; await wait(80); } return null; }
         const track = await until(() => document.querySelector('#SelectedUnitId'));
         if (!track || !window.jQuery || typeof DrawTrees !== 'function') return 'لم تظهر قائمة «المسار التعليمي للحصة»';
         if (!Array.from(track.options).some(o => o.value === chain[0])) return 'المسار التعليمي غير موجود في الصفحة';
@@ -1367,14 +1427,17 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let resources: Int
         /// نوع الحصة «مراجعة» (لا تشترط مدرستي تكليفات له).
         let review: Bool
+        /// نوع الدرس المختار في الصفحة «حضوري».
+        let inPerson: Bool
         var needsEnrichment: Bool { resources == 0 && !review }
     }
 
     func prepStatus() async throws -> PrepStatus {
-        let raw = try await js("""
+        let raw = try await js(Self.lessonModeJS + """
         const len = a => (Array.isArray(a) ? a.length : 0);
         const ls = document.querySelector('select.LESSONCURR');
         return JSON.stringify({
+          inPerson: mode() === 'school',
           lessons: ls ? Array.from(ls.selectedOptions).filter(o => o.value).length : 0,
           resources: len(window.listOfAssignments) + len(window.listOfExams) + len(window.listOfProjects) + len(window.listOfActivities),
           review: !!document.querySelector('input[name="LessonTempleateType"][value="2"]:checked')
@@ -1383,7 +1446,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let o = (try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any]) ?? [:]
         return PrepStatus(lessons: (o["lessons"] as? Int) ?? 0,
                           resources: (o["resources"] as? Int) ?? 0,
-                          review: (o["review"] as? Bool) ?? false)
+                          review: (o["review"] as? Bool) ?? false,
+                          inPerson: (o["inPerson"] as? Bool) ?? false)
     }
 
     /// يضيف أول إثراء من «بنك الإثراءات» للدرس المختار كما يفعل المعلم: «إضافة إثراء» (loadActivities ← AddActivity،
@@ -1439,10 +1503,10 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             try? await Task.sleep(nanoseconds: 250_000_000)
             if let p = webView.url?.path.lowercased(), !p.contains("multilessondetailsnew") {
                 var k = 0
-                while webView.isLoading && k < 80 {
-                    try? await Task.sleep(nanoseconds: 250_000_000)
+                repeat {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
                     k += 1
-                }
+                } while loader.readyAt == nil && k < 200
                 note("إعداد الدرس: انتقلت الصفحة بعد الحفظ إلى \(webView.url?.path ?? "")")
                 return (isOnSchoolSite, isOnSchoolSite ? tr("تم حفظ إعداد الدرس", "Lesson preparation saved") : tr("انتهت جلسة مدرستي", "The Madrasati session has ended"))
             }
@@ -1466,6 +1530,10 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         try await openForm(data: d)
         try await applyChain(chain)
         _ = try await addEnrichment()
+        // لا يُحفظ درس «عن بعد» دون علم المعلم.
+        guard try await prepStatus().inPerson else {
+            throw MadrasatiError.failed(tr("لم يُختر «حضوري» في صفحة مدرستي، فلم يُحفظ الدرس", "“In person” couldn't be selected in Madrasati, so the lesson wasn't saved"))
+        }
         let r = try await savePrep()
         if !r.ok { throw MadrasatiError.failed(r.message) }
     }
