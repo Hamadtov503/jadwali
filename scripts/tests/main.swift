@@ -73,7 +73,7 @@ func swiftString(_ name: String) -> String {
     _ = try await open("/slow?z")
     let last = try await js("return document.title")
     check(last == "/slow?z", "انتقال بعد نموذج لم يكتمل")
-    do { try await d.loader.load(timeout: 5) { _ = $0.load(URLRequest(url: URL(string: "http://127.0.0.1:1/")!)) }; check(false, "خطأ الاتصال") }
+    do { try await d.loader.load(timeout: 5) { _ = $0.load(URLRequest(url: URL(string: "http://127.0.0.1:8799/")!)) }; check(false, "خطأ الاتصال: \(web.url?.absoluteString ?? "nil")") }
     catch { check(true, "خطأ الاتصال يظهر") }
 }
 
