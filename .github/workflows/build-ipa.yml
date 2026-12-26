@@ -2,7 +2,7 @@ name: Build Jadwali IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, "test/**"]
     paths-ignore: ["web/**", ".github/workflows/web.yml"]
   workflow_dispatch:
 
@@ -17,6 +17,10 @@ jobs:
 
       - name: RTL check (no iOS-drawn controls)
         run: ./scripts/check-rtl.sh
+
+      - name: Page loading and in-person tests
+        timeout-minutes: 5
+        run: ./scripts/test-page-loader.sh
 
       - name: Install tools
         run: brew install xcodegen ldid
@@ -53,6 +57,7 @@ jobs:
 
       # A direct .ipa link that opens on the iPhone ("Open in TrollStore").
       - name: Publish as the "latest" release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -34,6 +34,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         completionHandler([.banner, .sound])
     }
 
+    /// الضغط على إشعار أو على أحد أزراره.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let c = response.notification.request.content
+        let (category, action, info) = (c.categoryIdentifier, response.actionIdentifier, c.userInfo)
+        Task { @MainActor in
+            NoticeAction.shared.handle(category: category, action: action, info: info)
+            completionHandler()
+        }
+    }
+
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let bar = UINavigationBarAppearance()

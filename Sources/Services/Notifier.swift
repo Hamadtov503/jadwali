@@ -21,11 +21,16 @@ final class Notifier {
         let minute: Int    // دقائق منذ منتصف الليل
         let title: String
         let body: String
+        /// حصة تذكير الغياب (لأزرار الإشعار).
+        var item: ClassItem? = nil
     }
 
     func reschedule(items: [ClassItem], settings: SchoolSettings, isExample: Bool) {
         center.removeAllPendingNotificationRequests()
-        let attendance = settings.notifyAttendance && UserRole.current == .teacher
+        NoticeAction.registerButtons(center)
+        let teacher = UserRole.current == .teacher
+        let attendance = settings.notifyAttendance && teacher
+        if !isExample, teacher, settings.notifyWeekPrep { scheduleWeekPrep() }
         guard !isExample, settings.notifyStart || settings.notifyEnd || attendance else { return }
 
         var events: [Event] = []
@@ -47,8 +52,8 @@ final class Notifier {
                 }
                 if attendance {
                     events.append(Event(weekday: day, minute: item.start + 1,
-                                        title: tr("حان وقت أخذ الغياب للطلاب", "Time to take attendance"),
-                                        body: describe(item)))
+                                        title: tr("هل الجميع حاضر؟", "Is everyone present?"),
+                                        body: describe(item), item: item))
                 }
                 if settings.notifyEnd {
                     if backToBack, let n = next, settings.notifyStart {
@@ -81,12 +86,37 @@ final class Notifier {
                 content.title = e.title
                 content.body = e.body
                 content.sound = .default
+                if let item = e.item {
+                    content.categoryIdentifier = NoticeAction.attendance
+                    content.userInfo = ["item": item.id.uuidString, "day": date.timeIntervalSince1970]
+                }
                 let dc = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)
                 center.add(UNNotificationRequest(identifier: "class-\(count)", content: content, trigger: trigger))
                 count += 1
                 if count >= limit { break outer }
             }
+        }
+    }
+
+    /// مساء كل خميس (٧:٠٠) في الأسابيع الثلاثة القادمة، إن كان الأسبوع الذي يليه فيه دراسة.
+    private func scheduleWeekPrep() {
+        let cal = Weekdays.calendar
+        for n in 0..<3 {
+            guard let ref = cal.date(byAdding: .day, value: 7 * n, to: Date()),
+                  let fire = cal.date(byAdding: .hour, value: 19, to: Weekdays.date(of: 4, from: ref)), fire > Date(),
+                  let sunday = cal.date(byAdding: .day, value: 7, to: Weekdays.date(of: 0, from: ref)),
+                  (0..<5).contains(where: { cal.date(byAdding: .day, value: $0, to: sunday).map(SchoolCalendar.isStudyDay) == true })
+            else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = tr("تحضير الأسبوع القادم في مدرستي؟", "Prepare next week in Madrasati?")
+            content.body = SchoolCalendar.weekTitle(for: sunday).title + " · " + SchoolCalendar.weekTitle(for: sunday).sub
+            content.sound = .default
+            content.categoryIdentifier = NoticeAction.weekPrep
+            content.userInfo = ["day": sunday.timeIntervalSince1970]
+            let dc = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            center.add(UNNotificationRequest(identifier: "week-\(n)", content: content,
+                                             trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)))
         }
     }
 

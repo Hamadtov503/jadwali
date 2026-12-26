@@ -24,6 +24,9 @@ struct RootView: View {
     @State private var showCalendar = false
     @State private var showAttendance = false
     @State private var attendItem: ClassItem?
+    /// من أزرار الإشعارات.
+    @State private var attendAllPresent = false
+    @State private var prepWeek: NoticeAction.Week?
     @State private var showWeCan = false
     @State private var confirmClear = false
     @State private var choosePrint = false
@@ -61,8 +64,8 @@ struct RootView: View {
                 ZStack {
                     if mode == .day {
                         DayView(selectedDay: $selectedDay, onCalendar: { showCalendar = true },
-                                onAttendance: { showAttendance = true },
-                                onLesson: { attendItem = $0 },
+                                onAttendance: { prepWeek = nil; showAttendance = true },
+                                onLesson: { attendAllPresent = false; attendItem = $0 },
                                 onSendAbsences: { showWeCan = true })
                             .id("day-page")
                             .transition(.move(edge: .leading))
@@ -122,6 +125,9 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
+        .onReceive(NoticeAction.shared.$request) { r in
+            if let r = r { open(r) }
+        }
         .onChange(of: modeRaw) { new in
             AppDelegate.setOrientation(new == ViewMode.week.rawValue ? .allButUpsideDown : .portrait)
         }
@@ -152,14 +158,14 @@ struct RootView: View {
         )
         .background(
             Color.clear.fullScreenCover(isPresented: $showAttendance) {
-                AttendanceSheet()
+                AttendanceSheet(week: prepWeek)
                     .environment(\.locale, Fmt.locale)
                     .accentColor(Theme.deepBrown)
             }
         )
         .background(
             Color.clear.fullScreenCover(item: $attendItem) { item in
-                LessonAttendanceSheet(item: item)
+                LessonAttendanceSheet(item: item, allPresent: attendAllPresent)
                     .environment(\.locale, Fmt.locale)
                     .accentColor(Theme.deepBrown)
             }
@@ -275,6 +281,25 @@ struct RootView: View {
     }
 
     // MARK: - Actions
+
+    /// يفتح شاشة الإشعار بعد إغلاق أي نافذة مفتوحة (iOS لا يعرض نافذتين معًا).
+    private func open(_ r: NoticeAction.Request) {
+        showSettings = false; showProfile = false; showCalendar = false; showWeCan = false
+        showAttendance = false; attendItem = nil; editing = nil; exportItem = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            guard NoticeAction.shared.request == r else { return }
+            NoticeAction.shared.request = nil
+            switch r {
+            case .lesson(let id, let all):
+                guard let item = store.classes(on: Weekdays.weekday(of: Date())).first(where: { $0.id == id }) else { return }
+                attendAllPresent = all
+                attendItem = item
+            case .week(let w):
+                prepWeek = w
+                showAttendance = true
+            }
+        }
+    }
 
     private func assign(_ day: Int, _ period: Int) {
         assigning = AssignTarget(day: day, period: period)

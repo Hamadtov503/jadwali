@@ -95,6 +95,8 @@ struct SchoolSettings: Codable, Equatable {
     var notifyEnd = false
     /// تذكير المعلم بأخذ الغياب بعد بدء الحصة بدقيقة.
     var notifyAttendance = false
+    /// سؤال المعلم مساء الخميس عن تحضير الأسبوع القادم في مدرستي.
+    var notifyWeekPrep = false
     /// أيام غياب المعلم (بداية كل يوم): راحة في صفحة اليوم وبلا تنبيهات. تُحذف الأيام الماضية.
     var restDays: [Date] = []
     /// التوقيت المختار. القيم أعلاه (بداية الدوام ومدة الحصة وما بين الحصص والفسحة) هي توقيته،
@@ -112,7 +114,7 @@ struct SchoolSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case dayStart, periodsPerDay, periodLength, passing, hasBreak, breakAfter, breakLength
-        case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd, notifyAttendance, restDays
+        case schoolDays, subjects, classes, dayPeriods, notifyStart, notifyEnd, notifyAttendance, notifyWeekPrep, restDays
         case season, summer, winter
     }
     /// حقل قديم: الإشعارات موقوفة حتى نهاية يوم (كان زر الغياب يعمل على اليوم الحالي فقط).
@@ -137,6 +139,8 @@ struct SchoolSettings: Codable, Equatable {
         notifyStart = try c.decodeIfPresent(Bool.self, forKey: .notifyStart) ?? false
         notifyEnd = try c.decodeIfPresent(Bool.self, forKey: .notifyEnd) ?? false
         notifyAttendance = try c.decodeIfPresent(Bool.self, forKey: .notifyAttendance) ?? false
+        // أول مرة: مفعّل لمن فعّل تنبيه الغياب.
+        notifyWeekPrep = try c.decodeIfPresent(Bool.self, forKey: .notifyWeekPrep) ?? notifyAttendance
         let cal = Weekdays.calendar
         let today = cal.startOfDay(for: Date())
         var rest = try c.decodeIfPresent([Date].self, forKey: .restDays) ?? []

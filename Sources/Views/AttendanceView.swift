@@ -7,6 +7,13 @@ struct AttendanceSheet: View {
     @State private var screen: Screen = .home
     @State private var weekToImport: [Madrasati.WeekLesson]?
     @State private var message: String?
+    /// من إشعار مساء الخميس: تحضير هذا الأسبوع، مباشرة إن ضغط المعلم «نعم» في الإشعار.
+    private var week: NoticeAction.Week?
+
+    init(week: NoticeAction.Week? = nil) {
+        self.week = week
+        if week != nil { _screen = State(initialValue: .weekPrep) }
+    }
 
     enum Screen: Equatable { case home, login, diagnostics, weekPrep }
 
@@ -25,7 +32,7 @@ struct AttendanceSheet: View {
                 case .home: home
                 case .login: MadrasatiLoginView()
                 case .diagnostics: MadrasatiDiagnostics()
-                case .weekPrep: WeekPrepView()
+                case .weekPrep: WeekPrepView(week: week)
                 }
             }
 
@@ -171,6 +178,8 @@ struct AttendanceSheet: View {
 /// تحضير حصة من صفحة اليوم: يجد حصة مدرستي المطابقة (اليوم نفسه ورقم الحصة) ويعرض طلابها.
 struct LessonAttendanceSheet: View {
     let item: ClassItem
+    /// ضغط المعلم «نعم، الجميع حاضر» في إشعار الحصة: يُحفظ مرة واحدة فور ظهور الطلاب.
+    @State private var allPresent: Bool
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var m = Madrasati.shared
     @State private var lesson: MLesson?
@@ -180,6 +189,11 @@ struct LessonAttendanceSheet: View {
     @State private var mode: Mode = .attendance
 
     enum Mode { case attendance, prep }
+
+    init(item: ClassItem, allPresent: Bool = false) {
+        self.item = item
+        _allPresent = State(initialValue: allPresent)
+    }
 
     var body: some View {
         ZStack {
@@ -202,7 +216,7 @@ struct LessonAttendanceSheet: View {
                 } else if let l = lesson, mode == .prep {
                     LessonPrep(lesson: l)
                 } else if let l = lesson, Weekdays.minutes(of: Date()) >= item.start {
-                    LectureAttendance(lesson: l, onSaved: { dismiss() })
+                    LectureAttendance(lesson: l, allPresent: $allPresent, onSaved: { dismiss() })
                 } else if lesson != nil {
                     VStack {
                         Spacer()
@@ -391,6 +405,7 @@ struct MadrasatiDiagnostics: View {
 /// شاشة تحضير حصة: الكل حاضر، والضغط على «غائب» لكل طالب (بعذر). لا «متأخر»: المعلم لا يحتاجه.
 struct LectureAttendance: View {
     let lesson: MLesson
+    @Binding var allPresent: Bool
     var onSaved: () -> Void = {}
     @ObservedObject private var m = Madrasati.shared
     @State private var info: Madrasati.PageInfo?
@@ -399,6 +414,8 @@ struct LectureAttendance: View {
     @State private var error: String?
     @State private var showPage = false
     @State private var confirmSend = false
+    /// الحفظ الجاري من «نعم» في الإشعار: السبب المعتاد يُكتب دون سؤال.
+    @State private var fromNotice = false
     @State private var saving = false
     @State private var savedMessage: String?
     /// الحفظ لم يُسجَّل في مدرستي.
@@ -490,6 +507,14 @@ struct LectureAttendance: View {
         }
         .task {
             await openPage()
+            if allPresent {
+                allPresent = false
+                // غائبون من حصة سابقة اليوم: يراجعهم المعلم ويحفظ بنفسه.
+                if error == nil, !m.isRecorded(lesson), m.absentEarlier(for: lesson).isEmpty {
+                    fromNotice = true
+                    send()
+                }
+            }
             await watchPage()
         }
     }
@@ -502,6 +527,10 @@ struct LectureAttendance: View {
             info = i
             // الغائبون المسجلون من قبل يظهرون غائبين.
             marks = Dictionary(uniqueKeysWithValues: Set(i.absent).map { ($0, MMark.absent) })
+            if !m.isRecorded(lesson) {
+                let earlier = m.absentEarlier(for: lesson)
+                for s in i.students where !s.studentId.isEmpty && earlier.contains(s.studentId) { marks[s.index] = .absent }
+            }
             if !i.students.isEmpty { lastCounts = (i.students.count, i.absent.count) }
             if !i.hasForm || i.students.isEmpty {
                 if i.outside {
@@ -552,7 +581,8 @@ struct LectureAttendance: View {
                              "Attendance wasn't saved in Madrasati. Press “Save” again.")
             return
         }
-        m.markRecorded(lesson, present: p, absent: a)
+        let ids = (info?.students ?? []).filter { marks[$0.index] == .absent }.map(\.studentId)
+        m.markRecorded(lesson, present: p, absent: a, absentIds: ids.count == a ? ids : [])
         withAnimation { showPage = false }
         savedMessage = tr("تم التحضير في مدرستي\nحاضر \(Fmt.n(p)) · غائب \(Fmt.n(a))",
                           "Attendance saved in Madrasati\n\(p) present · \(a) absent")
@@ -692,7 +722,7 @@ struct LectureAttendance: View {
         case .noButton:
             error = tr("لم أجد زر «حفظ» في الصفحة.", "The “Save” button wasn't found on the page.")
         case .needsReason:
-            askReason = true
+            if fromNotice { fromNotice = false; sendReason() } else { askReason = true }
         case .rejected(let msg):
             // رسالة مدرستي نفسها (بالعربية)، مثل «لا يوجد تعديلات للحفظ».
             failMessage = msg.isEmpty ? tr("رفضت مدرستي الحفظ.", "Madrasati refused the save.") : msg
@@ -967,7 +997,7 @@ struct LessonPrep: View {
                 }
             }
             if let st = confirm {
-                ConfirmPopup(title: st.needsEnrichment ? tr("حفظ إعداد الدرس في مدرستي؟\nيُضاف إثراء تلقائيًا", "Save lesson preparation in Madrasati?\nAn enrichment is added automatically") : tr("حفظ إعداد الدرس في مدرستي؟", "Save lesson preparation in Madrasati?"),
+                ConfirmPopup(title: (st.inPerson ? tr("الدرس: حضوري", "Lesson: in person") : tr("تنبيه: الدرس عن بعد", "Note: remote lesson")) + "\n" + (st.needsEnrichment ? tr("حفظ إعداد الدرس في مدرستي؟\nيُضاف إثراء تلقائيًا", "Save lesson preparation in Madrasati?\nAn enrichment is added automatically") : tr("حفظ إعداد الدرس في مدرستي؟", "Save lesson preparation in Madrasati?")),
                              icon: "checkmark",
                              onYes: { Task { await save(addEnrichment: st.needsEnrichment) } },
                              onDismissed: { confirm = nil })

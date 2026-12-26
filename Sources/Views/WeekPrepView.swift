@@ -4,7 +4,9 @@ import SwiftUI
 /// بانتظار الإعداد، ثم بعد تأكيد المعلم تُحضَّر المحددة واحدة واحدة (الدرس + إثراء + «حفظ و إنهاء»).
 struct WeekPrepView: View {
     @ObservedObject private var m = Madrasati.shared
-    @State private var sunday: Date = WeekPrepView.defaultSunday()
+    @State private var sunday: Date
+    /// «نعم» في إشعار مساء الخميس: تُحضَّر الحصص المقترحة فور ظهورها، مرة واحدة.
+    @State private var auto: Bool
     @State private var cards: [Madrasati.PrepCard] = []
     @State private var selected: Set<String> = []
     @State private var results: [String: String?] = [:]
@@ -15,6 +17,11 @@ struct WeekPrepView: View {
     @State private var confirm = false
     @State private var message: String?
     @State private var choosingFor: Madrasati.PrepCard?
+
+    init(week: NoticeAction.Week? = nil) {
+        _sunday = State(initialValue: week?.sunday ?? Self.defaultSunday())
+        _auto = State(initialValue: week?.run ?? false)
+    }
 
     /// الأسبوع الحالي، أو القادم إن كان اليوم الجمعة أو السبت.
     static func defaultSunday() -> Date {
@@ -87,7 +94,7 @@ struct WeekPrepView: View {
             }
 
             if confirm {
-                ConfirmPopup(title: tr("تحضير \(Fmt.n(ready.count)) حصة في مدرستي؟\nيُضاف إثراء لكل حصة ثم «حفظ و إنهاء»", "Prepare \(Fmt.n(ready.count)) lessons in Madrasati?\nAn enrichment is added to each, then “Save and finish”"),
+                ConfirmPopup(title: tr("تحضير \(Fmt.n(ready.count)) حصة في مدرستي؟\nحضوري، ويُضاف إثراء لكل حصة ثم «حفظ و إنهاء»", "Prepare \(Fmt.n(ready.count)) lessons in Madrasati?\nIn person, with an enrichment added to each, then “Save and finish”"),
                              icon: "checkmark",
                              onYes: { Task { await run() } },
                              onDismissed: { confirm = false })
@@ -98,7 +105,12 @@ struct WeekPrepView: View {
                     .zIndex(4)
             }
         }
-        .task(id: sunday) { await load() }
+        .task(id: sunday) {
+            await load()
+            guard auto else { return }
+            auto = false
+            if !ready.isEmpty { Task { await run() } }
+        }
         .sheet(item: $choosingFor) { c in
             LessonPicker(lessons: m.lessons(for: c), current: c.chain) { l in
                 if let i = cards.firstIndex(where: { $0.id == c.id }) {
@@ -238,6 +250,8 @@ struct WeekPrepView: View {
         total = list.count
         progress = 0
         running = true
+        // قفل الشاشة يوقف التحضير.
+        UIApplication.shared.isIdleTimerDisabled = true
         var done = 0
         for c in list {
             do {
@@ -253,6 +267,7 @@ struct WeekPrepView: View {
             progress += 1
         }
         running = false
+        UIApplication.shared.isIdleTimerDisabled = false
         message = tr("تم تحضير \(Fmt.n(done)) من \(Fmt.n(list.count))", "Prepared \(Fmt.n(done)) of \(Fmt.n(list.count))")
     }
 }
