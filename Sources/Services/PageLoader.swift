@@ -11,6 +11,8 @@ final class PageLoader {
     private var waiter: CheckedContinuation<Void, Error>?
     private var token = 0
     private var current: WKNavigation?
+    /// بدأ الانتقال فعلًا. انتقالات الصفحة نفسها (نموذج) رقمها nil، فالمقارنة برقم الانتقال وحدها لا تكفي.
+    private var begun = false
     /// متى صارت الصفحة المعروضة جاهزة (nil أثناء الانتقال).
     private(set) var readyAt: Date?
     /// آخر انتقال بدأه التطبيق (لا المستخدم ولا الصفحة).
@@ -27,6 +29,7 @@ final class PageLoader {
         token += 1
         let mine = token
         current = nil
+        begun = false
         readyAt = nil
         appDriven = true
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
@@ -43,27 +46,28 @@ final class PageLoader {
     func started(_ n: WKNavigation?) {
         if waiter == nil { appDriven = false }
         current = n
+        begun = true
         readyAt = nil
     }
 
     func committed(_ n: WKNavigation?) {
-        guard n === current, let webView = webView, early(webView.url) else { return }
+        guard begun, n === current, let webView = webView, early(webView.url) else { return }
         webView.callAsyncJavaScript("""
         if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r));
         return '';
         """, arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
-            guard case .success = result, let self = self, n === self.current else { return }
+            guard case .success = result, let self = self, self.begun, n === self.current else { return }
             self.ready()
         }
     }
 
     func finished(_ n: WKNavigation?) {
-        if n === current { ready() }
+        if begun, n === current { ready() }
     }
 
     func failed(_ n: WKNavigation?, _ error: Error) {
         // الإلغاء (‎-999) يعني أن الصفحة حوّلت نفسها إلى رابط آخر: ننتظر التالي.
-        guard n === current, (error as NSError).code != NSURLErrorCancelled else { return }
+        guard !begun || n === current, (error as NSError).code != NSURLErrorCancelled else { return }
         finish(.failure(error))
     }
 

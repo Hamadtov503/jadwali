@@ -67,6 +67,12 @@ func swiftString(_ name: String) -> String {
         let after = try await js(pick)
         check(after.hasPrefix(want) && before == (want == "none" ? "none" : "remote"), "\(name): \(before) ← \(after)")
     }
+    // نموذج ثم انتقال فوري: اكتمال صفحة النموذج القديمة لا يُحسب للجديدة.
+    try await d.loader.load(timeout: 15) { $0.evaluateJavaScript("var f=document.createElement('form');f.method='post';f.action='/form';document.body.appendChild(f);f.submit();") }
+    _ = try await js("setTimeout(() => document.querySelector('img').remove(), 0); return ''")
+    _ = try await open("/slow?z")
+    let last = try await js("return document.title")
+    check(last == "/slow?z", "انتقال بعد نموذج لم يكتمل")
     do { try await d.loader.load(timeout: 5) { _ = $0.load(URLRequest(url: URL(string: "http://127.0.0.1:1/")!)) }; check(false, "خطأ الاتصال") }
     catch { check(true, "خطأ الاتصال يظهر") }
 }
