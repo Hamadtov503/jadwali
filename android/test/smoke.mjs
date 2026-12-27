@@ -17,7 +17,8 @@ adb("root"); await wait(3000); adb("wait-for-device");
 sh("settings put global auto_time 0; settings put global auto_time_zone 0; cmd alarm set-timezone Asia/Riyadh; settings put system screen_off_timeout 1800000");
 const clock = t => sh(`date ${t}`);           // MMDDhhmmYYYY.ss
 clock("011806502027.00");                     // الإثنين ١٨ يناير ٢٠٢٧، يوم دراسة
-adb("install", "-r", "../app/build/outputs/apk/debug/app-debug.apk");
+try { adb("uninstall", PKG); } catch {}
+adb("install", "../app/build/outputs/apk/debug/app-debug.apk");
 sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
 
 let device;
@@ -34,9 +35,10 @@ const errors = []; page.on("pageerror", e => errors.push(String(e)));
 await until("splash", async () => !(await page.locator(".splash").count()));
 await page.fill("#oname", "حمد"); shot("1-welcome");
 await page.click("#onext");
-await wait(1000); sh("input keyevent BACK"); await wait(1000);
-if (!(await page.locator("#oname").count())) sh("input keyevent BACK");   // الأولى قد تغلق الكيبورد
-await until("back to first page", async () => await page.locator("#oname").count());
+let backs = 0;                                // ضغطة أو أكثر: الأولى قد تغلق الكيبورد
+while (!(await page.locator("#oname").count()) && backs < 5) { sh("input keyevent BACK"); backs++; await wait(3000); }
+console.log("back presses:", backs);
+assert.ok(await page.locator("#oname").count(), "back to first page");
 await page.click("#onext"); await page.click("[data-role=teacher]"); await page.click("#onext");
 await until("onboarding closed", async () => !(await page.locator(".onb").count()));
 await page.click("[data-act=clearExamples]");
