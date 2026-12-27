@@ -67,8 +67,8 @@ sh("cmd statusbar expand-notifications"); await wait(2000); shot("6-notice");
 sh("cmd statusbar collapse");
 
 // إعادة تشغيل الجوال تمحو المنبّه: يجب أن يعود وحده.
-sh(`am force-stop ${PKG}`); await wait(2000);
-assert.ok(!armed(), "force-stop clears the alarm");
+sh(`am force-stop ${PKG}`);
+await until("force-stop clears the alarm", () => !armed());   // النظام يحذفه بعد لحظات
 sh(`am broadcast -a android.intent.action.BOOT_COMPLETED --include-stopped-packages -n ${PKG}/.Notices`);
 await until("alarm after boot", armed);
 
