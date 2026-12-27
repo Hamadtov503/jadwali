@@ -59,7 +59,7 @@ await wait(1500); shot("5-pdf");
 sh("input keyevent BACK"); await wait(1000);
 if (!sh("dumpsys activity activities | grep -i ResumedActivity").includes(PKG)) sh("input keyevent BACK");
 
-const armed = () => sh("dumpsys alarm").includes(`${PKG}/.Notices`);
+const armed = () => /#\d+: Alarm\{[^}]*com\.hamad\.jadwali\}/.test(sh("dumpsys alarm"));
 assert.ok(armed(), "alarm armed");
 clock("011806542027.52");                     // قبل التنبيه (٦:٥٥) بثوانٍ
 await until("notification", () => sh("dumpsys notification --noredact").includes("تبدأ حصتك بعد ٥ دقائق"));
