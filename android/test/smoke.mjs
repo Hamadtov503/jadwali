@@ -8,7 +8,11 @@ const PKG = "com.hamad.jadwali";
 const adb = (...a) => execFileSync("adb", a, { maxBuffer: 1 << 26, timeout: 60000 });
 const sh = c => adb("shell", c).toString();
 const wait = ms => new Promise(r => setTimeout(r, ms));
-process.on("uncaughtException", e => { console.error(e); try { shot("failed"); } catch {} process.exit(1); });
+process.on("uncaughtException", e => {
+  console.error(e);
+  try { shot("failed"); console.error(sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget'"), sh("logcat -d -t 300 | grep -iE 'ANR in|jadwali|AndroidRuntime' | tail -30")); } catch {}
+  process.exit(1);
+});
 const until = async (what, f) => { for (let i = 0; i < 40; i++) { if (await f()) return; await wait(500); } assert.fail(what); };
 mkdirSync("shots", { recursive: true });
 const shot = n => writeFileSync(`shots/${n}.png`, adb("exec-out", "screencap", "-p"));
