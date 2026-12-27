@@ -249,6 +249,15 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             note("خارج الحساب: \(webView.url?.host ?? "؟")\(webView.url?.path ?? "")")
             throw MadrasatiError.notLoggedIn
         }
+        await keepSession()
+    }
+
+    private var lastKeep = ""
+
+    /// الجلسة تبقى أسبوعًا بعد إغلاق التطبيق (`SessionKeeper`).
+    private func keepSession() async {
+        let r = await SessionKeeper.keep(webView.configuration.websiteDataStore.httpCookieStore, host: Self.base.host ?? "")
+        if r != lastKeep { lastKeep = r; note(r) }
     }
 
     /// الجلسة قائمة فعلًا: الرابط من مدرستي، والصفحة ليست صفحة الدخول.
@@ -374,7 +383,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     private func noteUserNavigation() {
         guard !checking, isOnSchoolSite, loggedIn != true else { return }
         Task { @MainActor in
-            if await self.clearlyInside() { self.loggedIn = true }
+            guard await self.clearlyInside() else { return }
+            await self.keepSession()
+            self.loggedIn = true
         }
     }
 

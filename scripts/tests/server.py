@@ -10,6 +10,9 @@ class H(BaseHTTPRequestHandler):
             f"<title>{self.path}</title><p>ok</p><img src='/img?{self.path[-3:]}'>"
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        if self.path == "/login":
+            self.send_header("Set-Cookie", "sid=v1; Path=/; HttpOnly; SameSite=Lax")
+            self.send_header("Set-Cookie", "plain=v2; Path=/")
         self.end_headers()
         try:
             self.wfile.write(body.encode())

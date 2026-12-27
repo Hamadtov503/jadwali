@@ -69,6 +69,19 @@ func swiftString(_ name: String) -> String {
         let after = try await js(pick)
         check(after.hasPrefix(want) && before == (want == "none" ? "none" : "remote"), "\(name): \(before) ← \(after)")
     }
+    // جلسة بلا تاريخ انتهاء تصير أسبوعًا بالقيمة والحماية نفسيهما، وكوكيز المواقع الأخرى لا تُمس.
+    let store = web.configuration.websiteDataStore.httpCookieStore
+    await store.setCookie(HTTPCookie(properties: [.name: "other", .value: "x", .domain: "login.example.com", .path: "/"])!)
+    _ = try await open("/login")
+    print(await SessionKeeper.keep(store, host: "127.0.0.1"))
+    let jar = await store.allCookies()
+    for (name, value, httpOnly) in [("sid", "v1", true), ("plain", "v2", false)] {
+        let c = jar.filter { $0.name == name }
+        let left = (c.first?.expiresDate?.timeIntervalSinceNow ?? 0) / 86400
+        check(c.count == 1 && c[0].value == value && c[0].isHTTPOnly == httpOnly && left > 6.9 && left < 7.1,
+              "جلسة \(name): \(String(format: "%.1f", left)) يوم، HttpOnly \(c.first?.isHTTPOnly == true)")
+    }
+    check(jar.first { $0.name == "other" }?.isSessionOnly == true, "كوكي موقع آخر كما هو")
     // قائمة الإثراءات: مؤشر تحميل ثم النتيجة، أو بنك فارغ فعلًا.
     let button = "<a class=selectActivity onclick=\"addActivityToLesson('A1')\">x</a>"
     for (name, result, want) in [("إثراء بعد مؤشر تحميل", button, "\"ok\":true"), ("بنك فارغ", "لا توجد نتائج", "لا يوجد إثراء")] {
