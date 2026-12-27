@@ -216,7 +216,7 @@ struct LessonAttendanceSheet: View {
                 } else if let l = lesson, mode == .prep {
                     LessonPrep(lesson: l)
                 } else if let l = lesson, Weekdays.minutes(of: Date()) >= item.start {
-                    LectureAttendance(lesson: l, allPresent: $allPresent, onSaved: { dismiss() })
+                    LectureAttendance(lesson: l, allPresent: $allPresent, onLogin: { showLogin = true }, onSaved: { dismiss() })
                 } else if lesson != nil {
                     VStack {
                         Spacer()
@@ -234,17 +234,7 @@ struct LessonAttendanceSheet: View {
                             .font(.system(.headline, design: .rounded))
                             .foregroundColor(Theme.muted)
                             .multilineTextAlignment(.center)
-                        if needsLogin {
-                            Button { showLogin = true } label: {
-                                Label(tr("الدخول إلى مدرستي", "Sign in to Madrasati"), systemImage: "person.badge.key.fill")
-                                    .font(.system(.headline, design: .rounded))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 22)
-                                    .frame(height: 50)
-                                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.deepBrown))
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        if needsLogin { LoginButton { showLogin = true } }
                         Spacer()
                     }
                     .padding(24)
@@ -261,6 +251,12 @@ struct LessonAttendanceSheet: View {
             }
         }
         .task { await find() }
+        // بعد الدخول تعود الحصة وحدها.
+        .onChange(of: m.loggedIn) { now in
+            guard now == true, showLogin else { return }
+            showLogin = false
+            Task { await find() }
+        }
     }
 
     private var title: String {
@@ -306,6 +302,21 @@ struct LessonAttendanceSheet: View {
         } else {
             problem = tr("لم أجد هذه الحصة في جدول مدرستي اليوم", "This lesson isn't in today's Madrasati timetable")
         }
+    }
+}
+
+private struct LoginButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(tr("الدخول إلى مدرستي", "Sign in to Madrasati"), systemImage: "person.badge.key.fill")
+                .font(.system(.headline, design: .rounded))
+                .foregroundColor(.white)
+                .padding(.horizontal, 22)
+                .frame(height: 50)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.deepBrown))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -406,6 +417,7 @@ struct MadrasatiDiagnostics: View {
 struct LectureAttendance: View {
     let lesson: MLesson
     @Binding var allPresent: Bool
+    var onLogin: () -> Void = {}
     var onSaved: () -> Void = {}
     @ObservedObject private var m = Madrasati.shared
     @State private var info: Madrasati.PageInfo?
@@ -438,6 +450,7 @@ struct LectureAttendance: View {
                 } else if let e = error {
                     Spacer()
                     Text(e).foregroundColor(.red).multilineTextAlignment(.center).padding()
+                    if m.loggedIn == false { LoginButton(action: onLogin) }
                     Spacer()
                 } else if let info = info {
                     if m.isRecorded(lesson) {
@@ -544,6 +557,7 @@ struct LectureAttendance: View {
                 }
             }
         } catch {
+            if Task.isCancelled { return }
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
         loading = false
@@ -1042,6 +1056,7 @@ struct LessonPrep: View {
     private func open() async {
         loading = true
         do { state = try await m.openPrep(lesson) } catch {
+            if Task.isCancelled { return }
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
         loading = false

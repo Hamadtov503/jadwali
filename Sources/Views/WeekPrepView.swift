@@ -245,6 +245,7 @@ struct WeekPrepView: View {
             cards = try await m.planWeek(of: sunday)
             selected = Set(cards.filter { $0.state == "new" && $0.chain != nil }.map(\.id))
         } catch {
+            if Task.isCancelled { return }
             cards = []
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

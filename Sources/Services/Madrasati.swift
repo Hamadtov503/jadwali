@@ -215,9 +215,21 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     // MARK: - Navigation
 
+    /// «خارج الحساب» قد تكون غلطًا والجلسة قائمة (مدرستي أعادت الصفحة إلى واجهتها العامة، أو الحساب بدور وليّ الأمر):
+    /// نتأكد من لوحة الحساب بدور المعلم ثم نفتح الصفحة مرة واحدة أخرى. إن كانت الجلسة منتهية فعلًا فاللوحة نفسها ترفض.
     func load(_ url: URL) async throws {
-        try await load(URLRequest(url: url))
+        do {
+            try await load(URLRequest(url: url))
+        } catch MadrasatiError.notLoggedIn where url != Self.dashboard && !confirming {
+            confirming = true
+            defer { confirming = false }
+            try await load(URLRequest(url: Self.dashboard))
+            if let sid = schoolIdEnc, try await isTeacherRole() == false { try await switchToTeacher(schoolId: sid) }
+            try await load(URLRequest(url: url))
+        }
     }
+
+    private var confirming = false
 
     func load(_ request: URLRequest) async throws {
         try await navigate { _ = $0.load(request) }
@@ -225,13 +237,18 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     /// يبدأ انتقالًا (تحميل رابط أو إرسال نموذج من داخل الصفحة) وينتظر اكتماله.
     func navigate(_ start: @escaping (WKWebView) -> Void) async throws {
+        // شاشة أُغلقت أو بُدّل تبويبها لا تبدأ انتقالًا يلغي تحميل الشاشة الجديدة.
+        try Task.checkCancellation()
         parkIfNeeded()
         let began = Date()
         try await loader.load(start)
         let ok = await sessionActive()
         loggedIn = ok
         note("⏱ \(webView.url?.path.split(separator: "/").prefix(3).joined(separator: "/") ?? "؟"): \(String(format: "%.1f", Date().timeIntervalSince(began))) ث")
-        if !ok { throw MadrasatiError.notLoggedIn }
+        if !ok {
+            note("خارج الحساب: \(webView.url?.host ?? "؟")\(webView.url?.path ?? "")")
+            throw MadrasatiError.notLoggedIn
+        }
     }
 
     /// الجلسة قائمة فعلًا: الرابط من مدرستي، والصفحة ليست صفحة الدخول.
@@ -420,6 +437,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                 return (slot: l.slot, start: a, end: b)
             })
             stopReminders()
+        } catch is CancellationError {
         } catch {
             lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             note("خطأ: \(lastError ?? "")")
@@ -1269,7 +1287,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// ينتقل إلى دور المعلم كما يفعل المعلم: رابط «الصفحة الرئيسية» للمدرسة في /Dashboards/Schools
     /// (ChangeUserTypeToTeacherFromParent/{SchoolId}). تغيير دور فقط، لا يحفظ شيئًا.
     private func switchToTeacher(schoolId: String) async throws {
-        try await load(Self.base.appendingPathComponent("Dashboards/Schools"))
+        if !isOpen(Self.dashboard) { try await load(Self.dashboard) }
         let href = try await js("""
         for (let k = 0; k < 50; k++) {
           const a = document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent/\(schoolId)"]')
