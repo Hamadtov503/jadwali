@@ -20,9 +20,11 @@ clock("011806502027.00");                     // الإثنين ١٨ يناير 
 adb("install", "-r", "../app/build/outputs/apk/debug/app-debug.apk");
 sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
 
-const [device] = await _android.devices();
+let device;
 const open = async () => {
+  await device?.close();                      // اتصال جديد: القديم يعيد الصفحة المغلقة
   sh(`am start -W -n ${PKG}/.MainActivity`);
+  [device] = await _android.devices();
   const page = await (await device.webView({ pkg: PKG })).page();
   page.setDefaultTimeout(20000);
   return page;
