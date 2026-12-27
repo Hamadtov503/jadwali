@@ -19,20 +19,21 @@ enum Theme {
     static let uiBackground = UIColor(hex: 0xF3ECE0)
     static let bg = Color(uiBackground)
     /// النص فوق الخلفية الفاتحة.
-    static let uiOnBg = UIColor(hex: 0x2B1E16)
+    static let uiOnBg = UIColor(hex: 0x16203A)
     static let onBg = Color(uiOnBg)
     /// البطاقات: كريمي فاتح.
     static let uiSurface = UIColor(hex: 0xFBF7EE)
     static let surface = Color(uiSurface)
     static let surface2 = Color(UIColor(hex: 0xEBE1D1))
-    static let fg = Color(UIColor(hex: 0x2B1E16))
-    static let muted = Color(UIColor(hex: 0x7D6C5E))
+    static let fg = Color(UIColor(hex: 0x16203A))
+    static let muted = Color(UIColor(hex: 0x5F6B80))
     static let line = Color(UIColor(hex: 0xE2D6C3))
 
     static let green = Color(dynamic(0x2E9E6B, 0x3DBB82))
     static let orange = Color(dynamic(0xEE8427, 0xF59A45))
     static let blue = Color(dynamic(0x2F78D4, 0x4C8FE6))
-    static let deepBrown = Color(UIColor(hex: 0x4A3326))
+    /// اللون الأساسي: كحلي (الاسم قديم من أيام البني).
+    static let deepBrown = Color(UIColor(hex: 0x1B2F55))
     /// عنوانا صفحتي الترحيب: نفس لون عنوان «مواعيدي».
     static let burgundy = Color(UIColor(hex: 0x7B1E2E))
     static let lightBrown = Color(UIColor(hex: 0xE9D5BF))

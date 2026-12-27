@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         bar.backgroundColor = Theme.uiBackground
         bar.titleTextAttributes = [.foregroundColor: Theme.uiOnBg]
         bar.largeTitleTextAttributes = [.foregroundColor: Theme.uiOnBg]
-        UINavigationBar.appearance().tintColor = UIColor(hex: 0x4A3326)
+        UINavigationBar.appearance().tintColor = UIColor(hex: 0x1B2F55)
         UINavigationBar.appearance().standardAppearance = bar
         UINavigationBar.appearance().scrollEdgeAppearance = bar
         UINavigationBar.appearance().compactAppearance = bar

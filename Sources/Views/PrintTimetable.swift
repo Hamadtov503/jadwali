@@ -24,7 +24,7 @@ struct PrintableTimetable: View {
             if landscape { landscapeGrid } else { portraitGrid }
             Spacer(minLength: 0)
         }
-        .foregroundColor(Color(UIColor(hex: 0x2B1E16)))
+        .foregroundColor(Color(UIColor(hex: 0x16203A)))
         .padding(28)
         .frame(width: page.width, height: page.height, alignment: .topLeading)
         .background(Color.white)
