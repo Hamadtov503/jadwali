@@ -201,6 +201,14 @@ svg{display:block}
 .roles.small .role .ck svg{width:16px;height:16px}
 .role .ck svg{width:22px;height:22px}
 .onb .wide{max-width:520px;margin:0 auto}
+
+/* تطبيق أندرويد: حفظ الجدول ورسالة التحديث */
+.sheetpv{display:block;margin:14px auto 0;max-width:100%;max-height:44vh;border:1px solid rgba(0,0,0,.12)}
+.update{position:fixed;z-index:90;top:8px;left:12px;right:12px;max-width:536px;margin:0 auto;display:flex;align-items:center;background:var(--brown);color:#fff;border-radius:var(--r);box-shadow:0 5px 12px rgba(0,0,0,.2);padding:8px 16px;padding-inline-end:6px}
+.update .go{flex:1;text-align:start;font-weight:700;font-size:15px}
+.update .go small{display:block;font-weight:400;font-size:13px;opacity:.8}
+.update .cl{width:44px;height:44px;display:grid;place-items:center}
+.update .cl svg{width:14px;height:14px}
 </style>
 </head>
 <body>
@@ -209,6 +217,7 @@ svg{display:block}
 
 <script>
 "use strict";
+const NATIVE = window.Android || null;   // موجود داخل تطبيق أندرويد فقط
 /* ===== أدوات ===== */
 const AR = s => String(s).replace(/[0-9]/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
 const N = v => AR(v);
@@ -249,6 +258,8 @@ const ICON = {
   grad:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L1 9l11 6 9-4.9V17h2V9zm-6.5 9.8V17c0 1.7 2.9 4 6.5 4s6.5-2.3 6.5-4v-4.2L12 16.4z"/></svg>',
   teacher:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 3h20v13h-8v-2h6V5H4v9h1v2H2z"/><circle cx="9" cy="12" r="3"/><path d="M3 22c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z"/></svg>',
   clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a6.5 6.5 0 0 0-6.5 6.5V14L3.5 17.5h17L18.5 14V8.5A6.5 6.5 0 0 0 12 2zM9.5 19a2.5 2.5 0 0 0 5 0z"/></svg>',
+  save:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10.5l5 5 5-5M4 20h16"/></svg>',
   palette:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>',
 };
 
@@ -312,7 +323,7 @@ function weekTitle(ref) {
 /* ===== البيانات ===== */
 const KEY = "jadwali.v1";
 const DEFAULT_SETTINGS = () => ({dayStart:420, periodsPerDay:7, periodLength:45, passing:0, hasBreak:true, breakAfter:3, breakLength:25,
-  schoolDays:[0,1,2,3,4], subjects:[], classes:[], season:"summer"});
+  schoolDays:[0,1,2,3,4], subjects:[], classes:[], season:"summer", notifyStart:false, notifyEnd:false});
 /* التوقيت الصيفي يبدأ ٧:٠٠ والشتوي ٧:١٥؛ لكل توقيت أوقاته المحفوظة */
 const TIMING_KEYS = ["dayStart","periodLength","passing","hasBreak","breakAfter","breakLength"];
 function switchSeason(st, season) {
@@ -339,7 +350,7 @@ function load() {
   S.settings = Object.assign(DEFAULT_SETTINGS(), S.settings);
   S.settings.schoolDays = [0,1,2,3,4];   // الأحد إلى الخميس دائمًا
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} syncNotices(); };
 
 function periods() { return slotsOf(S.settings); }
 function slotsOf(st) {
@@ -484,8 +495,8 @@ function weekHTML() {
       <div class="mid"><div class="t">${t}</div><div class="s">${s}</div></div>
       <button class="nav" data-act="weekNext" aria-label="الأسبوع التالي">${ICON.left}</button>
     </div>
-    <div class="card grid" style="grid-template-columns:70px repeat(${days.length}, minmax(46px, 1fr))">${g}</div>
-    ${S.items.length && !S.isExample ? `<div class="tools"><button data-act="clearAsk" aria-label="إفراغ الجدول" style="color:var(--red)">${ICON.trash}</button></div>` : ""}`;
+    <div class="card grid" style="grid-template-columns:70px repeat(${days.length}, minmax(38px, 1fr))">${g}</div>
+    ${S.items.length && !S.isExample ? `<div class="tools">${NATIVE ? `<button data-act="export" aria-label="حفظ الجدول" style="color:var(--brown)">${ICON.save}</button>` : ""}<button data-act="clearAsk" aria-label="إفراغ الجدول" style="color:var(--red)">${ICON.trash}</button></div>` : ""}`;
 }
 
 /* ===== النوافذ ===== */
@@ -572,6 +583,10 @@ function renderSettings() {
       <div class="item"><span class="grow">فسحة</span><button class="toggle ${st.hasBreak ? "on" : ""}" data-act="toggleBreak" aria-label="الفسحة"></button></div>
       ${st.hasBreak ? stepper("breakAfter", `الحصة ${N(st.breakAfter)}`, "بعد الحصة") + stepper("breakLength", duration(st.breakLength), "مدة الفسحة") : ""}
     </div></div>
+    ${NATIVE ? `<div class="sec"><div class="h">التنبيهات</div><div class="list">
+      ${[["notifyStart", "قبل بدء الحصة بـ٥ دقائق", ICON.bell, "var(--orange)"], ["notifyEnd", "قبل انتهاء الحصة بـ٥ دقائق", ICON.clock, COLORS.purple[0]]].map(([k, t, svg, c]) =>
+        `<div class="item">${icon(svg, c)}<span class="grow">${t}</span><button class="toggle ${st[k] ? "on" : ""}" data-notify="${k}" aria-label="${t}"></button></div>`).join("")}
+    </div></div>` : ""}
   </div></div>`;
 }
 const LIMITS = {dayStart:[300,720,5], periodsPerDay:[1,12,1], periodLength:[20,120,5], passing:[0,30,5], breakAfter:[1,11,1], breakLength:[5,60,5]};
@@ -644,6 +659,126 @@ function onboarding() {
   draw();
 }
 
+/* ===== تطبيق أندرويد (android/) ===== */
+/* التنبيهات القادمة، بنفس قواعد Notifier في تطبيق الآيفون. */
+function notices(from = new Date()) {
+  const out = [], {notifyStart, notifyEnd} = S.settings, lead = 5;
+  if (S.isExample || !(notifyStart || notifyEnd)) return out;
+  const describe = i => [titleOf(i), `الحصة ${N(i.period)}`, i.room].filter(Boolean).join(" · ");
+  for (let n = 0; n < 60; n++) {
+    const d = addDays(from, n);
+    if (!semester(d) || holiday(d)) continue;
+    const list = itemsOn(d.getDay());
+    list.forEach((i, k) => {
+      const add = (minute, title, body) => { const at = +new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, minute); if (at > +from) out.push({at, title, body}); };
+      const prev = list[k - 1], next = list[k + 1], follows = next && next.start === i.end;
+      if (notifyStart && !(notifyEnd && prev && prev.end === i.start)) add(i.start - lead, `تبدأ حصتك بعد ${N(lead)} دقائق`, describe(i));
+      if (notifyEnd) add(i.end - lead, `تنتهي حصتك بعد ${N(lead)} دقائق`, follows && notifyStart ? `${titleOf(i)}، وتليها ${describe(next)}` : titleOf(i));
+    });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+function syncNotices() { if (NATIVE) NATIVE.setNotices(JSON.stringify(notices())); }
+let asking = null;
+function onNotifyAnswer(granted) { if (!granted && asking && draft) { draft[asking] = false; renderSettings(); } asking = null; }
+function onBack() {
+  const o = document.getElementById("oback");
+  if (o) { o.click(); return true; }
+  if ($layer.innerHTML) { closeLayer(); return true; }
+  return false;
+}
+
+/* صفحة A4 للحفظ، مثل PrintableTimetable في تطبيق الآيفون. */
+function drawSheet(wide) {
+  const W = wide ? 842 : 595, H = wide ? 595 : 842, M = 28, gap = 6, k = 3, right = W - M;
+  const cv = document.createElement("canvas"); cv.width = W * k; cv.height = H * k;
+  const c = cv.getContext("2d"); c.scale(k, k); c.direction = "rtl"; c.textBaseline = "middle";
+  c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
+  const font = (size, w = 700) => c.font = `${w} ${size}px sans-serif`;
+  /* x تُقاس من اليمين */
+  const box = (x, y, w, h, color, r = 8, stroke) => { c.beginPath(); c.roundRect(right - x - w, y, w, h, r); c[stroke ? "strokeStyle" : "fillStyle"] = color; stroke ? c.stroke() : c.fill(); };
+  const text = (s, x, y, w, size, color, weight = 700) => {
+    c.fillStyle = color; c.textAlign = "center"; font(size, weight);
+    const tw = c.measureText(s).width; if (tw > w) font(Math.max(size * w / tw, size * .5), weight);
+    c.fillText(s, right - x - w / 2, y, w);
+  };
+  const fg = "#16203A", beige = "#F1EADF", st = S.settings, slots = periods(), brk = breakSlot(), days = [...st.schoolDays].sort();
+  const name = (S.userName || "").trim(), sem = SEMESTERS.find(s => day0(new Date()) <= s.end);
+  c.fillStyle = fg; c.textAlign = "right"; font(26); c.fillText("جدول الحصص الأسبوعي", right, M + 17);
+  c.fillStyle = "#777"; c.textAlign = "left"; font(14, 500);
+  c.fillText([name && (isTeacher() ? `أ. ${name}` : name), sem && sem.name].filter(Boolean).join(" · "), M, M + 20);
+  const cell = (d, p, x, y, w, h) => {
+    const i = itemAt(d, p);
+    if (!i) { box(x, y, w, h, "#D9CDBA", 8, true); return; }
+    const [, soft, ink] = col(i.color), sub = i.className && st.subjects.includes(i.subject) ? i.subject : "";
+    box(x, y, w, h, soft);
+    const words = titleOf(i).split(" "); font(15);
+    let lines = [titleOf(i)];
+    if (words.length > 1 && c.measureText(lines[0]).width > w - 8) { const m = Math.ceil(words.length / 2); lines = [words.slice(0, m).join(" "), words.slice(m).join(" ")]; }
+    const total = lines.length * 18 + (sub ? 13 : 0); let ty = y + h / 2 - total / 2 + 9;
+    for (const l of lines) { text(l, x + 4, ty, w - 8, 15, ink); ty += 18; }
+    if (sub) text(sub, x + 4, ty - 2, w - 8, 10, ink, 500);
+  };
+  const cup = (x, y, size, color) => { c.save(); c.translate(right - x - size, y); c.scale(size / 24, size / 24); c.fillStyle = color; c.fill(new Path2D(ICON.cup.match(/ d="([^"]+)"/)[1])); c.restore(); };
+  const label = (p, x, y, w, h) => { box(x, y, w, h, beige); text(`الحصة ${N(p)}`, x + 2, y + h / 2 - 8, w - 4, 13, fg); text(range(...slots[p - 1]), x + 2, y + h / 2 + 9, w - 4, 10, "#1D6B48", 500); };
+  const top = M + 48, gw = W - 2 * M, gh = H - top - M, n = slots.length;
+  if (wide) {
+    const dw = 78, rw = 28, hh = 46, cw = (gw - dw - gap * n - (brk ? rw + gap : 0)) / n;
+    const rh = Math.min((gh - hh - gap * days.length) / days.length, 86);
+    days.forEach((d, j) => { const y = top + hh + gap + j * (rh + gap); box(0, y, dw, rh, beige); text(DAYS[d], 2, y + rh / 2, dw - 4, 14, fg); });
+    let x = dw + gap;
+    for (let p = 1; p <= n; p++) {
+      label(p, x, top, cw, hh);
+      days.forEach((d, j) => cell(d, p, x, top + hh + gap + j * (rh + gap), cw, rh));
+      x += cw + gap;
+      if (brk && p === st.breakAfter) {
+        cup(x + 7, top + 16, 14, "#1F4E8C");
+        days.forEach((d, j) => box(x, top + hh + gap + j * (rh + gap), rw, rh, "#1F4E8C", 6));
+        x += rw + gap;
+      }
+    }
+  } else {
+    const lw = 92, hh = 36, bh = 26, cw = (gw - lw - gap * days.length) / days.length;
+    const rh = Math.min((gh - hh - (brk ? bh + gap : 0) - gap * n) / n, 96), X = j => lw + gap + j * (cw + gap);
+    days.forEach((d, j) => { box(X(j), top, cw, hh, beige); text(DAYS[d], X(j) + 2, top + hh / 2, cw - 4, 14, fg); });
+    let y = top + hh + gap;
+    for (let p = 1; p <= n; p++) {
+      label(p, 0, y, lw, rh); days.forEach((d, j) => cell(d, p, X(j), y, cw, rh)); y += rh + gap;
+      if (brk && p === st.breakAfter) {
+        box(0, y, gw, bh, "#1F4E8C", 6); cup(12, y + 6, 13, "#fff"); text("الفسحة", 30, y + bh / 2, 50, 12, "#fff");
+        text(range(...brk), gw - 92, y + bh / 2, 84, 11, "#fff", 500); y += bh + gap;
+      }
+    }
+  }
+  return cv;
+}
+let landscape = true, sheet = null;
+function openExport() {
+  sheet = drawSheet(landscape);
+  popup(`<div class="row"><h3 class="grow">حفظ الجدول</h3><button class="x" data-act="close" aria-label="إغلاق">${ICON.x}</button></div>
+    <div class="chips" style="grid-template-columns:1fr 1fr;margin-top:14px"><button class="chip ${landscape ? "on" : ""}" data-side="l">بالعرض</button><button class="chip ${landscape ? "" : "on"}" data-side="p">بالطول</button></div>
+    <img class="sheetpv" src="${sheet.toDataURL("image/png")}" alt="">
+    <div class="btns"><button class="yes" data-act="saveImage">صورة</button><button class="yes" data-act="savePDF">PDF</button></div>`);
+}
+
+/* رسالة عند صدور إصدار أحدث: رقم البناء من اسم الملف Jadwali-1.<رقم>.apk */
+let dismissed = 0;
+async function checkUpdate() {
+  try {
+    const rel = await (await fetch("https://api.github.com/repos/Hamadtov503/jadwali/releases/tags/android")).json();
+    const f = rel.assets.map(a => ({n: +(a.name.match(/-1\.(\d+)\.apk$/) || [])[1], url: a.browser_download_url})).find(a => a.n);
+    if (f && f.n > NATIVE.version() && f.n !== dismissed) showUpdate(f);
+  } catch {}
+}
+function showUpdate(f) {
+  document.querySelector(".update")?.remove();
+  const el = document.createElement("div"); el.className = "update";
+  el.innerHTML = `<button class="go">يتوفر تحديث جديد<small>الإصدار ${AR(`1.${f.n}`)}</small></button><button class="cl" aria-label="إغلاق">${ICON.x}</button>`;
+  el.querySelector(".go").onclick = () => { location.href = f.url; };
+  el.querySelector(".cl").onclick = () => { dismissed = f.n; el.remove(); };
+  document.body.appendChild(el);
+}
+
 /* ===== الأحداث ===== */
 document.addEventListener("click", e => {
   const t = e.target.closest("button,[data-act]"); if (!t) return;
@@ -657,6 +792,12 @@ document.addEventListener("click", e => {
     const k = t.dataset.step, [lo, hi, st] = LIMITS[k];
     draft[k] = Math.min(hi, Math.max(lo, draft[k] + st * +t.dataset.d)); renderSettings(); return;
   }
+  if (t.dataset.notify) {
+    const k = t.dataset.notify; draft[k] = !draft[k]; renderSettings();
+    if (draft[k]) { asking = k; NATIVE.askNotify(); }
+    return;
+  }
+  if (t.dataset.side) { landscape = t.dataset.side === "l"; openExport(); return; }
   if (t.dataset.season) { switchSeason(draft, t.dataset.season); renderSettings(); return; }
   if (t.dataset.delsubj) { draft.subjects.splice(+t.dataset.delsubj, 1); renderSettings(); return; }
   if (t.dataset.delcls) { draft.classes = draft.classes.filter(c => c.id !== t.dataset.delcls); renderSettings(); return; }
@@ -675,6 +816,8 @@ document.addEventListener("click", e => {
     case "dayNext": dayWeek++; render(); break;
     case "weekPrev": weekWeek--; render(); break;
     case "weekNext": weekWeek++; render(); break;
+    case "export": openExport(); break;
+    case "saveImage": case "savePDF": { const png = sheet.toDataURL("image/png").split(",")[1]; closeLayer(); NATIVE.save(png, a === "savePDF"); break; }
     case "assignSettings": closeLayer(); openSettings(); break;
     case "assignClear": S.items = S.items.filter(i => !(i.weekday === assignState.day && i.period === assignState.period)); save(); closeLayer(); render(); break;
     case "saveSettings": saveSettings(); break;
@@ -715,8 +858,11 @@ splash.className = "splash";
 splash.innerHTML = `<img src="logo.png" alt=""><b>جدولي</b><div class="dots"><i></i><i></i><i></i></div>`;
 document.body.appendChild(splash);
 if (!S.role) onboarding();
-setTimeout(() => { splash.style.opacity = "0"; setTimeout(() => splash.remove(), 460); }, 1200);
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+setTimeout(() => { splash.style.opacity = "0"; NATIVE?.ready(); setTimeout(() => splash.remove(), 460); }, 1200);
+if (NATIVE) {
+  syncNotices(); checkUpdate();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { render(); syncNotices(); checkUpdate(); } });
+} else if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>

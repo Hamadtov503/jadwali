@@ -4,3 +4,7 @@ Payload/
 *.ipa
 .DS_Store
 Info.plist
+.gradle/
+node_modules/
+android/test/shots/
+*.apk

@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+def build = (System.getenv('BUILD_NUMBER') ?: '1') as int
+def key = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'com.hamad.jadwali'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.hamad.jadwali'
+        minSdk 26
+        targetSdk 34   // 35 يرسم الصفحة خلف أشرطة النظام
+        versionCode build
+        versionName "1.$build"
+    }
+    // نسخة الويب نفسها هي شاشات التطبيق.
+    sourceSets.main.assets.srcDirs = ['../../web']
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+    if (key) signingConfigs {
+        release {
+            storeFile file(key)
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias 'jadwali'
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes { release { if (key) signingConfig signingConfigs.release } }
+}
