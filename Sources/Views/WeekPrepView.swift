@@ -259,6 +259,8 @@ struct WeekPrepView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         var done = 0
         for c in list {
+            await BackgroundWork.shared.waitUntilSafe()
+            BackgroundWork.shared.hold(180)
             do {
                 try await m.prepareCard(c)
                 results[c.id] = .some(nil)
@@ -281,6 +283,9 @@ struct WeekPrepView: View {
         }
         running = false
         UIApplication.shared.isIdleTimerDisabled = false
-        message = tr("تم تحضير \(Fmt.n(done)) من \(Fmt.n(list.count))", "Prepared \(Fmt.n(done)) of \(Fmt.n(list.count))")
+        let summary = tr("تم تحضير \(Fmt.n(done)) من \(Fmt.n(list.count))", "Prepared \(Fmt.n(done)) of \(Fmt.n(list.count))")
+        message = summary
+        BackgroundWork.shared.tell(summary)
+        BackgroundWork.shared.release()
     }
 }

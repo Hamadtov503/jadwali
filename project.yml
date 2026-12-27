@@ -25,6 +25,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIRequiresFullScreen: true
+        UIBackgroundModes: [audio]
         UIUserInterfaceStyle: Light
         UIAppFonts:
           - ArefRuqaa-Bold.ttf

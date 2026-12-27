@@ -513,6 +513,8 @@ struct LectureAttendance: View {
                 if error == nil, !m.isRecorded(lesson), m.absentEarlier(for: lesson).isEmpty {
                     fromNotice = true
                     send()
+                } else if !m.isRecorded(lesson) {
+                    BackgroundWork.shared.tell(tr("لم يُحفظ الحضور بعد. افتح التطبيق لإكماله.", "Attendance isn't saved yet. Open the app to finish."))
                 }
             }
             await watchPage()
@@ -579,6 +581,7 @@ struct LectureAttendance: View {
             await openPage()
             failMessage = tr("لم يُحفظ التحضير في مدرستي. اضغط «حفظ» مرة ثانية.",
                              "Attendance wasn't saved in Madrasati. Press “Save” again.")
+            BackgroundWork.shared.tell(failMessage ?? "")
             return
         }
         let ids = (info?.students ?? []).filter { marks[$0.index] == .absent }.map(\.studentId)
@@ -586,6 +589,8 @@ struct LectureAttendance: View {
         withAnimation { showPage = false }
         savedMessage = tr("تم التحضير في مدرستي\nحاضر \(Fmt.n(p)) · غائب \(Fmt.n(a))",
                           "Attendance saved in Madrasati\n\(p) present · \(a) absent")
+        BackgroundWork.shared.tell("\(lesson.className)\n\(savedMessage ?? "")")
+        BackgroundWork.shared.release()
     }
 
     /// يتابع صفحة التحضير: إن حفظ المعلم من الصفحة نفسها (مثل كتابة سبب التعديل) فانتقلت
@@ -688,6 +693,7 @@ struct LectureAttendance: View {
     /// يعبّئ الصفحة الأصلية ثم يضغط زرّها «حفظ»، ثم «حفظ» في نافذة «تأكيد الرصد» إن ظهرت.
     /// إن لم يتأكد الحفظ تُعرض الصفحة ليرى المعلم النتيجة بنفسه.
     private func send() {
+        BackgroundWork.shared.hold(120)
         Task {
             saving = true
             defer { saving = false }
@@ -695,25 +701,33 @@ struct LectureAttendance: View {
                 _ = try await m.fill(marks)
                 await handle(try await m.pressSave())
             } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self.error = text
+                BackgroundWork.shared.tell(tr("لم يُحفظ الحضور: \(text)", "Attendance wasn't saved: \(text)"))
             }
         }
     }
 
     /// مدرستي طلبت «سبب التعديل»: يُرسل ما كتبه المعلم ويُضغط «حفظ» في نافذتها.
     private func sendReason() {
+        BackgroundWork.shared.hold(120)
         Task {
             saving = true
             defer { saving = false }
             do {
                 await handle(try await m.confirmReason(reason))
             } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self.error = text
+                BackgroundWork.shared.tell(tr("لم يُحفظ الحضور: \(text)", "Attendance wasn't saved: \(text)"))
             }
         }
     }
 
     private func handle(_ state: Madrasati.SaveState) async {
+        if state != .saved, !(state == .needsReason && fromNotice) {
+            BackgroundWork.shared.tell(tr("لم يُحفظ الحضور بعد. افتح التطبيق لإكماله.", "Attendance isn't saved yet. Open the app to finish."))
+        }
         switch state {
         case .saved:
             let total = info?.students.count ?? 0

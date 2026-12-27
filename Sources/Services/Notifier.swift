@@ -23,6 +23,24 @@ final class Notifier {
         let body: String
         /// حصة تذكير الغياب (لأزرار الإشعار).
         var item: ClassItem? = nil
+        /// سؤال ثانٍ بعد ٥ دقائق للحصة التي لم تُرصد.
+        var late = false
+    }
+
+    private static let doneKey = "attendanceDone"
+
+    private func lateID(_ item: ClassItem, _ day: Date) -> String {
+        "late-\(item.id.uuidString)-\(Int(day.timeIntervalSince1970))"
+    }
+
+    /// رُصدت حصة اليوم: يُلغى السؤال الثاني عنها ولا يُجدول من جديد.
+    func attendanceDone(_ item: ClassItem) {
+        let id = lateID(item, Weekdays.calendar.startOfDay(for: Date()))
+        var done = UserDefaults.standard.stringArray(forKey: Self.doneKey) ?? []
+        if !done.contains(id) { done.append(id) }
+        UserDefaults.standard.set(Array(done.suffix(20)), forKey: Self.doneKey)
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
     }
 
     func reschedule(items: [ClassItem], settings: SchoolSettings, isExample: Bool) {
@@ -54,6 +72,9 @@ final class Notifier {
                     events.append(Event(weekday: day, minute: item.start + 1,
                                         title: tr("هل الجميع حاضر؟", "Is everyone present?"),
                                         body: describe(item), item: item))
+                    events.append(Event(weekday: day, minute: item.start + 6,
+                                        title: tr("لم يُرصد حضور الحصة بعد. هل الجميع حاضر؟", "Attendance isn't taken yet. Is everyone present?"),
+                                        body: describe(item), item: item, late: true))
                 }
                 if settings.notifyEnd {
                     if backToBack, let n = next, settings.notifyStart {
@@ -75,6 +96,7 @@ final class Notifier {
         let now = Date()
         let today = cal.startOfDay(for: now)
         var count = 0
+        let done = Set(UserDefaults.standard.stringArray(forKey: Self.doneKey) ?? [])
         outer: for offset in 0..<21 {
             guard let date = cal.date(byAdding: .day, value: offset, to: today) else { continue }
             guard SchoolCalendar.isStudyDay(date) else { continue }
@@ -82,6 +104,12 @@ final class Notifier {
             let wd = Weekdays.weekday(of: date)
             for e in events.filter({ $0.weekday == wd && $0.minute >= 0 }).sorted(by: { $0.minute < $1.minute }) {
                 guard let fire = cal.date(byAdding: .minute, value: e.minute, to: date), fire > now else { continue }
+                var id = "class-\(count)"
+                if e.late, let item = e.item {
+                    // لليوم وغدٍ فقط، حتى يتسع حد iOS لبقية الأيام.
+                    id = lateID(item, date)
+                    if offset > 1 || done.contains(id) { continue }
+                }
                 let content = UNMutableNotificationContent()
                 content.title = e.title
                 content.body = e.body
@@ -92,7 +120,7 @@ final class Notifier {
                 }
                 let dc = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)
-                center.add(UNNotificationRequest(identifier: "class-\(count)", content: content, trigger: trigger))
+                center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
                 count += 1
                 if count >= limit { break outer }
             }

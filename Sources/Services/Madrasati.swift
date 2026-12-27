@@ -163,6 +163,15 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         absentToday[l.classRoomId] = absentIds
         if let i = lessons.firstIndex(where: { $0.id == l.id }) { lessons[i].hasAttendance = true }
         save()
+        stopReminders()
+    }
+
+    /// الحصص المرصودة اليوم لا يتكرر سؤالها.
+    private func stopReminders() {
+        let today = Weekdays.weekday(of: Date())
+        for l in todaysLessons where isRecorded(l) {
+            if let item = Store.shared.item(day: today, period: l.slot) { Notifier.shared.attendanceDone(item) }
+        }
     }
 
     /// حصة مدرستي اليوم المطابقة لحصة من جدول المعلم: برقم الحصة، وإلا باسم الفصل.
@@ -410,6 +419,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                 guard let a = Self.minutes(l.start), let b = Self.minutes(l.end) else { return nil }
                 return (slot: l.slot, start: a, end: b)
             })
+            stopReminders()
         } catch {
             lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             note("خطأ: \(lastError ?? "")")
@@ -993,7 +1003,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return .unknown
     }
 
-    enum SaveState { case noButton, saved, needsReason, rejected(String), unknown }
+    enum SaveState: Equatable { case noButton, saved, needsReason, rejected(String), unknown }
 
     /// بعد الحفظ: يتأكد من جدول مدرستي (GetCal، HasAttendance) أن رصد هذه الحصة سُجّل. قراءة فقط. nil إن تعذّرت القراءة.
     func verifyRecorded(_ l: MLesson) async -> Bool? {

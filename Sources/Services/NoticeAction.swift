@@ -48,8 +48,10 @@ final class NoticeAction: ObservableObject {
         let day = Date(timeIntervalSince1970: t)
         if category == Self.attendance, Weekdays.calendar.isDateInToday(day),
            let id = (info["item"] as? String).flatMap(UUID.init) {
+            if action == Self.yes { BackgroundWork.shared.hold(120) }
             request = .lesson(id, allPresent: action == Self.yes)
         } else if category == Self.weekPrep, day.addingTimeInterval(5 * 86400) > Date() {
+            if action == Self.yes { BackgroundWork.shared.hold(120) }
             request = .week(Week(sunday: day, run: action == Self.yes))
         }
     }
