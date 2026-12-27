@@ -3,7 +3,7 @@ name: Build Jadwali IPA
 on:
   push:
     branches: [main, "test/**"]
-    paths-ignore: ["web/**", ".github/workflows/web.yml"]
+    paths-ignore: ["web/**", ".github/workflows/web.yml", "android/**", ".github/workflows/android.yml", ".claude/**"]
   workflow_dispatch:
 
 permissions:

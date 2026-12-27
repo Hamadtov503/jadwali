@@ -39,6 +39,7 @@ https://github.com/Hamadtov503/jadwali/releases/download/latest/Jadwali.ipa
 ## قواعد تُقرأ عند الحاجة فقط
 - مدرستي وWE CAN (الجدول، الحضور، تحضير الدروس): `.claude/rules/madrasati.md`. اقرأه كاملًا قبل أي تعديل يخصها.
 - نسخة الويب: `.claude/rules/web.md`. عند تغيير شكل أو منطق في التطبيق يخص الجدول، حدّث نسخة الويب أيضًا إن أمكن.
+- تطبيق أندرويد (`android/`): `.claude/rules/android.md`.
 - معلومة جديدة تخص مدرستي أو الويب تُكتب في ملفها هناك، لا هنا.
 
 ## رسالة التحديث

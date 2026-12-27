@@ -68,7 +68,6 @@ sh("cmd statusbar collapse");
 
 // إعادة تشغيل الجوال تمحو المنبّه: يجب أن يعود وحده.
 sh(`am force-stop ${PKG}`); await wait(2000);
-if (armed()) console.log("DUMP\n" + sh("dumpsys alarm | grep -n -B3 -A6 jadwali | head -90"));
 assert.ok(!armed(), "force-stop clears the alarm");
 sh(`am broadcast -a android.intent.action.BOOT_COMPLETED --include-stopped-packages -n ${PKG}/.Notices`);
 await until("alarm after boot", armed);
