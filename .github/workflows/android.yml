@@ -52,6 +52,13 @@ jobs:
             android/test/shots
             android/app/build/outputs/apk/debug/*.apk
 
+      - name: Shots to log (temporary)
+        if: always() && github.ref == 'refs/heads/android'
+        run: |
+          cd android/test/shots && which convert || sudo apt-get install -y -q imagemagick >/dev/null
+          montage *.png -tile 8x -geometry 400x+8+0 -quality 70 /tmp/all.jpg
+          echo "SHOTBEGIN"; base64 -w 3000 /tmp/all.jpg | sed 's/^/SHOT:/'; echo "SHOTEND"
+
       # التوقيع بمفتاح ثابت محفوظ في سر ANDROID_KEY، بصيغة: كلمة المرور:الملف بترميز base64.
       - name: Sign and publish as the "android" release
         if: github.ref == 'refs/heads/main'
