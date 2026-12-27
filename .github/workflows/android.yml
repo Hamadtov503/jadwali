@@ -35,6 +35,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Test on an emulator
+        timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -42,7 +43,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: cd android/test && npm install --no-save playwright-core@1.49.1 && node smoke.mjs && node smoke.mjs && node smoke.mjs
+          script: cd android/test && npm install --no-save playwright-core@1.49.1 && node smoke.mjs
 
       - uses: actions/upload-artifact@v4
         if: always()

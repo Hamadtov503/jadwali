@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const PKG = "com.hamad.jadwali";
-const adb = (...a) => execFileSync("adb", a, { maxBuffer: 1 << 26 });
+const adb = (...a) => execFileSync("adb", a, { maxBuffer: 1 << 26, timeout: 60000 });
 const sh = c => adb("shell", c).toString();
 const wait = ms => new Promise(r => setTimeout(r, ms));
 process.on("uncaughtException", e => { console.error(e); try { shot("failed"); } catch {} process.exit(1); });
