@@ -69,6 +69,21 @@ func swiftString(_ name: String) -> String {
         let after = try await js(pick)
         check(after.hasPrefix(want) && before == (want == "none" ? "none" : "remote"), "\(name): \(before) ← \(after)")
     }
+    // قائمة الإثراءات: مؤشر تحميل ثم النتيجة، أو بنك فارغ فعلًا.
+    let button = "<a class=selectActivity onclick=\"addActivityToLesson('A1')\">x</a>"
+    for (name, result, want) in [("إثراء بعد مؤشر تحميل", button, "\"ok\":true"), ("بنك فارغ", "لا توجد نتائج", "لا يوجد إثراء")] {
+        _ = try await js("""
+        document.body.innerHTML = '<div id=divSearchActivitesResultId></div>';
+        window.jQuery = {active: 0}; window.listOfActivities = [];
+        window.addActivityToLesson = id => listOfActivities.push({id});
+        window.loadActivities = () => { const d = document.querySelector('#divSearchActivitesResultId');
+          jQuery.active = 1; d.innerHTML = 'جاري التحميل';
+          setTimeout(() => { d.innerHTML = `\(result)`; jQuery.active = 0; }, 2500); };
+        return '';
+        """)
+        let r = try await js(swiftString("enrichmentJS"))
+        check(r.contains(want), "\(name): \(r)")
+    }
     // نموذج ثم انتقال فوري: اكتمال صفحة النموذج القديمة لا يُحسب للجديدة.
     try await d.loader.load(timeout: 15) { $0.evaluateJavaScript("var f=document.createElement('form');f.method='post';f.action='/form';document.body.appendChild(f);f.submit();") }
     _ = try await js("setTimeout(() => document.querySelector('img').remove(), 0); return ''")

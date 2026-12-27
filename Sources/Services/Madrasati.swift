@@ -1450,30 +1450,40 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                           inPerson: (o["inPerson"] as? Bool) ?? false)
     }
 
+    /// قائمة البنك قد تعرض مؤشر تحميل أولًا، فلا يُحكم بأنها فارغة إلا بعد انتهاء طلبات الصفحة.
+    static let enrichmentJS = """
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    async function until(f, n = 100) { for (let k = 0; k < n; k++) { const v = f(); if (v) return v; await wait(200); } return null; }
+    if (Array.isArray(window.listOfActivities) && window.listOfActivities.length)
+      return JSON.stringify({ok: true, name: window.listOfActivities[0].activityName || ''});
+    if (typeof loadActivities !== 'function') return JSON.stringify({ok: false, reason: 'لم أجد زر «إضافة إثراء»'});
+    const old = document.querySelector('#divSearchActivitesResultId'); if (old) old.innerHTML = '';
+    loadActivities();
+    const box = () => document.querySelector('#divSearchActivitesResultId');
+    let idle = 0;
+    const listed = await until(() => {
+      if (box() && box().querySelector('.selectActivity')) return true;
+      idle = box() && box().innerHTML.trim() && !(window.jQuery && jQuery.active) ? idle + 1 : 0;
+      return idle >= 8;
+    });
+    const btn = box() && box().querySelector('.selectActivity');
+    const m = btn && (btn.getAttribute('onclick') || '').match(/addActivityToLesson\\('([^']+)'\\)/);
+    if (!m || typeof addActivityToLesson !== 'function') {
+      if (typeof showhidedivs === 'function') showhidedivs('secondPage', 'mainPage');
+      return JSON.stringify({ok: false, reason: listed ? 'لا يوجد إثراء لهذا الدرس في بنك الإثراءات' : 'لم تكتمل قائمة الإثراءات في مدرستي',
+        page: box() ? box().textContent.trim().replace(/\\s+/g, ' ').slice(0, 120) : ''});
+    }
+    const name = (document.getElementById('activityName_' + m[1]) || {}).value || '';
+    addActivityToLesson(m[1]);
+    await wait(500);
+    return JSON.stringify({ok: Array.isArray(window.listOfActivities) && window.listOfActivities.length > 0, name: name, reason: 'لم يُضف الإثراء'});
+    """
+
     /// يضيف أول إثراء من «بنك الإثراءات» للدرس المختار كما يفعل المعلم: «إضافة إثراء» (loadActivities ← AddActivity،
     /// ثم القائمة من GetActivitiesList) ثم «اختر الإثراء» (addActivityToLesson: يضيفه إلى listOfActivities في الصفحة
     /// ويرسل AddActivityToLecture). يعيد اسم الإثراء.
     func addEnrichment() async throws -> String {
-        let raw = try await js("""
-        const wait = ms => new Promise(r => setTimeout(r, ms));
-        async function until(f, n = 100) { for (let k = 0; k < n; k++) { const v = f(); if (v) return v; await wait(200); } return null; }
-        if (Array.isArray(window.listOfActivities) && window.listOfActivities.length)
-          return JSON.stringify({ok: true, name: window.listOfActivities[0].activityName || ''});
-        if (typeof loadActivities !== 'function') return JSON.stringify({ok: false, reason: 'لم أجد زر «إضافة إثراء»'});
-        const old = document.querySelector('#divSearchActivitesResultId'); if (old) old.innerHTML = '';
-        loadActivities();
-        const box = await until(() => { const d = document.querySelector('#divSearchActivitesResultId'); return d && d.innerHTML.trim() ? d : null; });
-        const btn = box && box.querySelector('.selectActivity');
-        const m = btn && (btn.getAttribute('onclick') || '').match(/addActivityToLesson\\('([^']+)'\\)/);
-        if (!m || typeof addActivityToLesson !== 'function') {
-          if (typeof showhidedivs === 'function') showhidedivs('secondPage', 'mainPage');
-          return JSON.stringify({ok: false, reason: 'لا يوجد إثراء لهذا الدرس في بنك الإثراءات'});
-        }
-        const name = (document.getElementById('activityName_' + m[1]) || {}).value || '';
-        addActivityToLesson(m[1]);
-        await wait(500);
-        return JSON.stringify({ok: Array.isArray(window.listOfActivities) && window.listOfActivities.length > 0, name: name, reason: 'لم يُضف الإثراء'});
-        """)
+        let raw = try await js(Self.enrichmentJS)
         let o = (try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any]) ?? [:]
         note("إعداد الدرس: إثراء \(raw)")
         guard (o["ok"] as? Bool) == true else {

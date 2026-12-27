@@ -74,7 +74,8 @@ struct WeekPrepView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(ready.isEmpty || running || loading)
-                .opacity(ready.isEmpty ? 0.5 : 1)
+                // أثناء التحضير يبقى العدد الكلي في نافذة التقدّم وحدها (هنا ينقص مع كل حصة).
+                .opacity(running ? 0 : ready.isEmpty ? 0.5 : 1)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
             }
@@ -115,6 +116,7 @@ struct WeekPrepView: View {
             LessonPicker(lessons: m.lessons(for: c), current: c.chain) { l in
                 if let i = cards.firstIndex(where: { $0.id == c.id }) {
                     cards[i] = c.choosing(l, in: m.lessons(for: c))
+                    results[c.id] = nil
                     selected.insert(c.id)
                 }
             }
@@ -152,7 +154,9 @@ struct WeekPrepView: View {
     }
 
     private func row(_ c: Madrasati.PrepCard) -> some View {
-        let open = c.state == "new" && results[c.id] == nil
+        // التي لم تُحفظ يمكن تغيير درسها أو تحديدها من جديد.
+        let failed = results[c.id].map { $0 != nil } ?? false
+        let open = c.state == "new" && (results[c.id] == nil || failed)
         let isNew = c.state == "new" && c.chain != nil
         let on = selected.contains(c.id)
         let result = results[c.id]
@@ -196,7 +200,8 @@ struct WeekPrepView: View {
         .card()
         .contentShape(Rectangle())
         .onTapGesture {
-            guard isNew, result == nil, !running else { return }
+            guard isNew, open, !running else { return }
+            if failed { results[c.id] = nil; selected.insert(c.id); return }
             if on { selected.remove(c.id) } else { selected.insert(c.id) }
         }
     }
@@ -265,6 +270,14 @@ struct WeekPrepView: View {
                 results[c.id] = .some((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
             }
             progress += 1
+        }
+        // بعد فشل حصة: مدرستي تحدد ما حُفظ فعلًا، فلا تُحضَّر حصة محفوظة مرتين.
+        if done < list.count, let fresh = try? await m.planWeek(of: sunday) {
+            for c in fresh where c.state == "prepared" {
+                guard let i = cards.firstIndex(where: { $0.id == c.id }), cards[i].state == "new" else { continue }
+                if let r = results[c.id], r != nil { results[c.id] = nil; done += 1 }
+                cards[i] = c
+            }
         }
         running = false
         UIApplication.shared.isIdleTimerDisabled = false
