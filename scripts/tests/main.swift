@@ -97,6 +97,17 @@ func swiftString(_ name: String) -> String {
         let r = try await js(swiftString("enrichmentJS"))
         check(r.contains(want), "\(name): \(r)")
     }
+    // دور المعلم: لا تظهر رسالة «بدور وليّ الأمر» والحساب بدور المعلم أصلًا، ولا قبل ظهور رابط متأخر.
+    let toTeacher = "<a href=/X/ChangeUserTypeToTeacherFromParent/"
+    for (name, now, later, want) in [
+        ("بدور المعلم أصلًا", "<a href=/X/ChangeUserTypeToParentFromTeacher/S1>x</a>", "", "teacher"),
+        ("مدرسة المعلم من بين مدرستين", toTeacher + "S2>x</a>" + toTeacher + "S1>x</a>", "", "/X/ChangeUserTypeToTeacherFromParent/S1"),
+        ("رابط متأخر ١٢ ث", "", toTeacher + "S1>x</a>", "/X/ChangeUserTypeToTeacherFromParent/S1"),
+    ] {
+        _ = try await js("document.body.innerHTML = `\(now)`; if (`\(later)`) setTimeout(() => { document.body.innerHTML = `\(later)`; }, 12000); return ''")
+        let r = try await js("const sid = 'S1';\n" + swiftString("teacherLinkJS"))
+        check(r == want, "\(name): \(r)")
+    }
     // نموذج ثم انتقال فوري: اكتمال صفحة النموذج القديمة لا يُحسب للجديدة.
     try await d.loader.load(timeout: 15) { $0.evaluateJavaScript("var f=document.createElement('form');f.method='post';f.action='/form';document.body.appendChild(f);f.submit();") }
     _ = try await js("setTimeout(() => document.querySelector('img').remove(), 0); return ''")

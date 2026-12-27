@@ -1295,20 +1295,35 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         """) == "yes"
     }
 
+    /// في لوحة الحساب: رابط الانتقال لدور المعلم (مدرسة `sid` أولًا)، أو `teacher` إن كان الحساب بدور المعلم أصلًا
+    /// (لا يظهر الرابط حينها)، أو نص فارغ بعد ٢٠ ثانية.
+    static let teacherLinkJS = """
+    for (let k = 0; k < 100; k++) {
+      if (document.querySelector('a[href*="ChangeUserTypeToParentFromTeacher"]')) return 'teacher';
+      const a = document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent/' + sid + '"]')
+        || document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent"]');
+      if (a) return a.getAttribute('href');
+      await new Promise(r => setTimeout(r, 200));
+    }
+    return '';
+    """
+
     /// ينتقل إلى دور المعلم كما يفعل المعلم: رابط «الصفحة الرئيسية» للمدرسة في /Dashboards/Schools
     /// (ChangeUserTypeToTeacherFromParent/{SchoolId}). تغيير دور فقط، لا يحفظ شيئًا.
     private func switchToTeacher(schoolId: String) async throws {
         if !isOpen(Self.dashboard) { try await load(Self.dashboard) }
-        let href = try await js("""
-        for (let k = 0; k < 50; k++) {
-          const a = document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent/\(schoolId)"]')
-            || document.querySelector('a[href*="ChangeUserTypeToTeacherFromParent"]');
-          if (a) return a.getAttribute('href');
-          await new Promise(r => setTimeout(r, 200));
+        let href = try await js("const sid = '\(schoolId)';\n" + Self.teacherLinkJS)
+        // الصفحة السابقة كانت قديمة أو بلا شعار: الحساب بدور المعلم أصلًا، ومن نادانا يعيد فتح صفحته.
+        if href == "teacher" { note("الدور: الحساب بدور المعلم أصلًا"); return }
+        note("الدور: وليّ الأمر؛ الانتقال لدور المعلم \(href.isEmpty ? "تعذّر" : "")")
+        if href.isEmpty {
+            // للتشخيص في «ردود مدرستي»: أين وصلنا وما الروابط التي في الصفحة.
+            let links = (try? await js("""
+            return document.readyState + ' ' + JSON.stringify(Array.from(document.querySelectorAll('a[href]'))
+              .map(a => a.getAttribute('href')).filter(h => h && h.startsWith('/')).slice(0, 40));
+            """)) ?? ""
+            note("لم أجد رابط دور المعلم في \(webView.url?.path ?? "؟"): \(links)")
         }
-        return '';
-        """)
-        note("إعداد الدرس: الحساب بدور وليّ الأمر؛ الانتقال لدور المعلم \(href.isEmpty ? "تعذّر" : "")")
         guard !href.isEmpty, let u = URL(string: href, relativeTo: Self.base) else {
             throw MadrasatiError.failed(tr("الحساب في مدرستي بدور وليّ الأمر؛ افتح «الصفحة الرئيسية» للمدرسة بدور المعلم ثم أعد المحاولة", "The Madrasati account is in the parent role; open the school's home page in the teacher role, then try again"))
         }
