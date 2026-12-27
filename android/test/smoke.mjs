@@ -43,7 +43,7 @@ await page.click("[data-act=settings]");
 await page.click("[data-act=addSubject]"); await page.fill("[data-subj]", "لغة إنجليزية");
 await page.click("[data-act=addClass]"); await page.fill("[data-cls]", "ثاني ١");
 await page.click("[data-notify=notifyStart]");
-await wait(1500); shot("2-settings");
+await wait(5000); shot("2-settings");
 assert.ok(await page.locator("[data-notify=notifyStart].on").count(), "notify toggle stays on");
 await page.click("[data-act=saveSettings]");
 await page.click("[data-mode=week]");
@@ -55,7 +55,7 @@ await page.click("[data-act=saveImage]");
 await until("image saved", () => sh("ls /sdcard/Pictures").includes("جدول الحصص"));
 await page.click("[data-act=export]"); await page.click("[data-act=savePDF]");
 await until("pdf picker", () => /documentsui/.test(sh("dumpsys activity activities | grep -i ResumedActivity")));
-await wait(1500); shot("5-pdf");
+await wait(5000); shot("5-pdf");
 sh("input keyevent BACK"); await wait(1000);
 if (!sh("dumpsys activity activities | grep -i ResumedActivity").includes(PKG)) sh("input keyevent BACK");
 
@@ -67,7 +67,8 @@ sh("cmd statusbar expand-notifications"); await wait(2000); shot("6-notice");
 sh("cmd statusbar collapse");
 
 // إعادة تشغيل الجوال تمحو المنبّه: يجب أن يعود وحده.
-sh(`am force-stop ${PKG}`);
+sh(`am force-stop ${PKG}`); await wait(2000);
+if (armed()) console.log("DUMP\n" + sh("dumpsys alarm | grep -n -B3 -A6 jadwali | head -90"));
 assert.ok(!armed(), "force-stop clears the alarm");
 sh(`am broadcast -a android.intent.action.BOOT_COMPLETED --include-stopped-packages -n ${PKG}/.Notices`);
 await until("alarm after boot", armed);

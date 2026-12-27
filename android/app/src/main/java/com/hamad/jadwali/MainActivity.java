@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.os.Build;
@@ -95,6 +96,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 int cream = Color.rgb(0xF3, 0xEC, 0xE0);
                 web.setBackgroundColor(cream);
+                getWindow().setBackgroundDrawable(new ColorDrawable(cream));   // يظهر لحظة إغلاق الكيبورد
                 getWindow().setStatusBarColor(cream);
                 getWindow().setNavigationBarColor(cream);
                 getWindow().getDecorView().setSystemUiVisibility(
