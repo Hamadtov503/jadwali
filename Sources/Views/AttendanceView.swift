@@ -291,6 +291,14 @@ struct LessonAttendanceSheet: View {
     private func find() async {
         problem = nil
         needsLogin = false
+        await m.settle()
+        // الجلسة منتهية: زر الدخول فورًا بدل انتظار صفحات سترفض.
+        if m.loggedIn == false {
+            problem = tr("سجّل الدخول إلى مدرستي أولًا", "Sign in to Madrasati first")
+            needsLogin = true
+            if allPresent { BackgroundWork.shared.tell(tr("لم يُحفظ الحضور بعد. افتح التطبيق لإكماله.", "Attendance isn't saved yet. Open the app to finish.")) }
+            return
+        }
         if let l = m.todaysLesson(for: item) { lesson = l; return }
         await m.syncToday()
         if let l = m.todaysLesson(for: item) { lesson = l; return }

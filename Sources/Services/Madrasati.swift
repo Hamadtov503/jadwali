@@ -196,6 +196,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     /// «تحديث الحالة» في صفحة الأسبوع: المُعدّ من الدروس، والمرصود حضوره حتى اليوم. قراءة فقط.
     func refreshWeek(of date: Date) async throws {
+        await settle()
         busy = true
         defer { busy = false }
         if try await planWeek(of: date).isEmpty {
@@ -495,6 +496,36 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             }
         }
     }
+
+    // MARK: - التجهيز المسبق
+
+    private var warming: Task<Void, Never>?
+    /// صفحة حضور جهّزها `warmUp` ولم تُستعمل بعد (مرة واحدة).
+    private var warmLecture: URL?
+
+    /// عند فتح التطبيق، قبل أن يضغط المعلم: دور المعلم وحصص اليوم، ثم صفحة حضور الحصة الجارية إن لم تُرصد.
+    /// قراءة فقط. لا يعمل ونافذة مدرستي معروضة (المعلم يسجّل الدخول) ولا أثناء عمل آخر، ومرة كل ٥ دقائق على الأكثر.
+    func warmUp() {
+        guard warming == nil, !busy, !checking, lastSync != nil,
+              webView.window == nil || webView.superview is ParkingView else { return }
+        if !todaysLessons.isEmpty, let t = loader.readyAt, Date().timeIntervalSince(t) < 300 { return }
+        warming = Task {
+            defer { warming = nil }
+            await syncToday()
+            guard lastError == nil else { return }
+            let now = Weekdays.minutes(of: Date()), day = Weekdays.weekday(of: Date())
+            guard let l = todaysLessons.first(where: { l in
+                Store.shared.item(day: day, period: l.slot).map { $0.start < now && now < $0.end } == true
+            }), !isRecorded(l) else { return }
+            busy = true
+            defer { busy = false }
+            _ = try? await openLecture(l)
+            if webView.url?.path.lowercased().contains("attendstudents") == true { warmLecture = lectureURL(l) }
+        }
+    }
+
+    /// ينتظر التجهيز الجاري بدل إلغائه والبدء من جديد.
+    func settle() async { await warming?.value }
 
     // MARK: - Timetable
 
@@ -900,7 +931,9 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// يفتح صفحة التحضير الأصلية ويقرأ الطلاب منها.
     func openLecture(_ l: MLesson) async throws -> PageInfo {
         guard let url = lectureURL(l) else { throw MadrasatiError.failed(tr("حدّث حصص اليوم من مدرستي ثم افتح الحصة.", "Update today's lessons from Madrasati, then open the lesson.")) }
-        try await load(url)
+        let warm = warmLecture == url && isOpen(url)
+        warmLecture = nil
+        if !warm { try await load(url) }
         // بدور وليّ الأمر تعيد مدرستي الرابط إلى الجدول: ننتقل لدور المعلم ونعيد فتح الحصة.
         if webView.url?.path.lowercased().contains("attendstudents") != true, await clearlyInside(),
            try await isTeacherRole() == false {
@@ -1131,6 +1164,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// يقرأ الغائبين من صفحات تحضير حصص اليوم في مدرستي، قراءة فقط بلا أي ضغط.
     /// الغائب: «غائب» (Attend=12) أو حالة غياب محفوظة (AttendStatusId ١ أو ٢ أو ٦).
     func todaysAbsences() async -> DayAbsences? {
+        await settle()
         await syncToday()
         if lastError != nil { return nil }
         busy = true
@@ -1272,6 +1306,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// الفصل الذي له k حصص في الأسبوع تأخذ حصته رقم j الدرس floor(((أسبوع-1)×k + j) × عدد الدروس / (أسابيع الفصل × k)).
     /// قراءة فقط.
     func planWeek(of date: Date) async throws -> [PrepCard] {
+        await settle()
         guard let sid = schoolIdEnc ?? lessons.first?.schoolIdDec, let url = prepURL(schoolId: sid) else {
             throw MadrasatiError.noSchool
         }

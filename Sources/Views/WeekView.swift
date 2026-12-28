@@ -55,7 +55,7 @@ struct WeekView: View {
     }
 
     private func refresh() {
-        guard refreshing == nil, !madrasati.busy else { return }
+        guard refreshing == nil else { return }
         let date = refDate
         refreshing = Task {
             do {

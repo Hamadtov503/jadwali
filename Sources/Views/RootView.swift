@@ -37,6 +37,7 @@ struct RootView: View {
     @AppStorage(UserRole.key) private var roleRaw = ""
     @Namespace private var modeNS
     @Environment(\.verticalSizeClass) private var verticalSize
+    @Environment(\.scenePhase) private var scenePhase
 
     /// في صفحة الأسبوع بالعرض يُخفى الترحيب ليتسع الجدول.
     private var fullWeek: Bool { mode == .week && verticalSize == .compact }
@@ -126,6 +127,8 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
+        .task { warmUp() }
+        .onChange(of: scenePhase) { if $0 == .active { warmUp() } }
         .onReceive(NoticeAction.shared.$request) { r in
             if let r = r { open(r) }
         }
@@ -300,6 +303,15 @@ struct RootView: View {
                 showAttendance = true
             }
         }
+    }
+
+    /// تجهيز مدرستي قبل الضغط على الحصة: للمعلم في يوم فيه حصص، ولا شاشة مدرستي مفتوحة.
+    private func warmUp() {
+        let now = Date()
+        guard UserRole.current == .teacher, !store.isExample, !showAttendance, attendItem == nil, !showWeCan,
+              SchoolCalendar.holiday(on: now) == nil, !store.settings.isRest(now),
+              !store.classes(on: Weekdays.weekday(of: now)).isEmpty else { return }
+        Madrasati.shared.warmUp()
     }
 
     private func assign(_ day: Int, _ period: Int) {
