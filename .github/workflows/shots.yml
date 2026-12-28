@@ -22,8 +22,8 @@ jobs:
             python3 fixture.py "$D/Library/Application Support"
             xcrun simctl launch $DEV com.hamad.jadwali; sleep 25
             xcrun simctl io $DEV screenshot out/$M.png
-            xcrun simctl terminate $DEV com.hamad.jadwali
+            xcrun simctl terminate $DEV com.hamad.jadwali || echo $M >> out/died.txt
           done
-          cp Sources/Views/RootView.swift /dev/null
+          sleep 10; cp ~/Library/Logs/DiagnosticReports/Jadwali* out/ || true
           cd out && git init -q && git add . && git -c user.name=ci -c user.email=ci@ci commit -qm shots
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/shots-tmp
