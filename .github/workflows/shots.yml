@@ -1,0 +1,29 @@
+name: shots
+on: {push: {branches: ["test/status-marks"]}}
+permissions: {contents: write}
+jobs:
+  s:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: |
+          set -eo pipefail
+          DEV=$(xcrun simctl list devices available | grep -E 'iPhone 1[56]' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $DEV; xcrun simctl bootstatus $DEV
+          mkdir -p out
+          for M in day week; do
+            sed -i '' -E "s/modeRaw: String = ViewMode\.[a-z]+/modeRaw: String = ViewMode.$M/" Sources/Views/RootView.swift
+            xcodegen generate
+            xcodebuild -project Jadwali.xcodeproj -scheme Jadwali -configuration Debug -sdk iphonesimulator -destination "id=$DEV" -derivedDataPath b CODE_SIGNING_ALLOWED=NO build > x.log 2>&1 || { grep error: x.log | sort -u | sed 's/^/::error::/'; exit 1; }
+            xcrun simctl install $DEV b/Build/Products/Debug-iphonesimulator/Jadwali.app
+            D=$(xcrun simctl get_app_container $DEV com.hamad.jadwali data)
+            python3 fixture.py "$D/Library/Application Support"
+            xcrun simctl launch $DEV com.hamad.jadwali; sleep 25
+            xcrun simctl io $DEV screenshot out/$M.png
+            xcrun simctl terminate $DEV com.hamad.jadwali
+          done
+          cp Sources/Views/RootView.swift /dev/null
+          cd out && git init -q && git add . && git -c user.name=ci -c user.email=ci@ci commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/shots-tmp
