@@ -6,6 +6,13 @@ struct WeekView: View {
     var onTap: (Int, Int) -> Void
     var onClear: () -> Void
     var onPrint: () -> Void = {}
+    var onMessage: (String) -> Void = { _ in }
+
+    @ObservedObject private var madrasati = Madrasati.shared
+    @AppStorage(UserRole.key) private var roleRaw = ""
+    /// حالة مدرستي للمعلم فقط.
+    private var showsStatus: Bool { UserRole(rawValue: roleRaw) != .student && !store.isExample }
+    @State private var refreshing: Task<Void, Never>?
 
     @State private var weekOffset = 0
     @State private var forward = true
@@ -42,6 +49,56 @@ struct WeekView: View {
 
     var body: some View {
         content
+            // قراءة الحالة لا تزاحم شاشة أخرى على صفحة مدرستي.
+            .onDisappear { refreshing?.cancel() }
+            .onReceive(NoticeAction.shared.$request) { if $0 != nil { refreshing?.cancel() } }
+    }
+
+    private func refresh() {
+        guard refreshing == nil, !madrasati.busy else { return }
+        let date = refDate
+        refreshing = Task {
+            do {
+                try await madrasati.refreshWeek(of: date)
+            } catch {
+                if !Task.isCancelled { onMessage((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
+            }
+            refreshing = nil
+        }
+    }
+
+    private func prepared(_ day: Int, _ period: Int) -> Bool? {
+        showsStatus ? madrasati.isPrepared(Weekdays.date(of: day, from: refDate), period) : nil
+    }
+
+    private func recorded(_ day: Int, _ period: Int) -> Bool {
+        showsStatus && madrasati.isRecorded(Weekdays.date(of: day, from: refDate), period)
+    }
+
+    /// مفتاح الألوان، يظهر حين تُعرف حالة الأسبوع.
+    private func legend(_ days: [Int]) -> some View {
+        let known = days.contains { d in (1...max(store.settings.periodsPerDay, 1)).contains { prepared(d, $0) != nil } }
+        return Group {
+            if known {
+                HStack(spacing: 16) {
+                    HStack(spacing: 5) {
+                        Capsule().fill(Theme.green).frame(width: 16, height: 5)
+                        Text(tr("محضّرة", "Prepared"))
+                    }
+                    HStack(spacing: 5) {
+                        Capsule().fill(Theme.orange).frame(width: 16, height: 5)
+                        Text(tr("غير محضّرة", "Not prepared"))
+                    }
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.seal.fill").foregroundColor(Theme.green)
+                        Text(tr("مرصودة", "Attendance taken"))
+                    }
+                }
+                .font(.caption.weight(.medium))
+                .foregroundColor(Theme.onBg)
+                .padding(.top, 10)
+            }
+        }
     }
 
     private var content: some View {
@@ -84,8 +141,15 @@ struct WeekView: View {
                     .transition(slide)
                     }
 
+                    legend(days)
+
                     if !store.items.isEmpty && !store.isExample {
                         HStack(spacing: 14) {
+                            if showsStatus {
+                                iconButton("arrow.triangle.2.circlepath", color: Theme.onBg, label: tr("تحديث الحالة من مدرستي", "Refresh status from Madrasati"), action: refresh)
+                                    .opacity(refreshing == nil ? 1 : 0)
+                                    .overlay { if refreshing != nil { ProgressView() } }
+                            }
                             iconButton("square.and.arrow.down.fill", color: Theme.onBg, label: tr("حفظ الجدول", "Save timetable"), action: onPrint)
                             iconButton("trash.fill", color: .red, label: tr("إفراغ الجدول", "Clear timetable"), action: onClear)
                         }
@@ -403,6 +467,21 @@ struct WeekView: View {
                 }
             }
             .frame(width: w, height: h)
+            .overlay(alignment: .bottom) {
+                if item != nil, let p = prepared(day, period) {
+                    Capsule().fill(p ? Theme.green : Theme.orange)
+                        .frame(width: w * 0.55, height: 5)
+                        .padding(.bottom, 5)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if item != nil, recorded(day, period) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.green)
+                        .padding(4)
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(isNow ? Theme.orange : Color.clear, lineWidth: 2.5)
@@ -410,7 +489,9 @@ struct WeekView: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(tr("\(Weekdays.names[day]) الحصة \(period)", "\(Weekdays.names[day]) period \(period)") + (item.map { " \($0.title)" } ?? ""))
+        .accessibilityLabel(tr("\(Weekdays.names[day]) الحصة \(period)", "\(Weekdays.names[day]) period \(period)") + (item.map { " \($0.title)" } ?? "")
+                            + (item == nil ? "" : prepared(day, period).map { $0 ? tr("، محضّرة", ", prepared") : tr("، غير محضّرة", ", not prepared") } ?? "")
+                            + (item != nil && recorded(day, period) ? tr("، مرصودة", ", attendance taken") : ""))
         }
     }
 }

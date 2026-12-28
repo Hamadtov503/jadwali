@@ -95,6 +95,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var courseNames: [String: String]? = nil
         /// غائبو اليوم في كل فصل (رقم الفصل ← أرقام الطلاب، بلا أسماء)، لبقية حصص الفصل اليوم فقط.
         var absentToday: [String: [String]]? = nil
+        var prepared: [String: Bool]? = nil
+        var recorded: [String]? = nil
     }
 
     override init() {
@@ -117,13 +119,16 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             courseNameCache = s.courseNames ?? [:]
             attendance = s.attendance ?? [:]
             absentToday = s.absentToday ?? [:]
+            prepared = s.prepared ?? [:]
+            recorded = Set(s.recorded ?? [])
         }
     }
 
     private func save() {
         let s = Saved(lessons: lessons, lessonsDate: lessonsDate, schoolIdEnc: schoolIdEnc,
                       lessonTrees: lessonTrees, treesDate: treesDate,
-                      attendance: attendance, courseNames: courseNameCache, absentToday: absentToday)
+                      attendance: attendance, courseNames: courseNameCache, absentToday: absentToday,
+                      prepared: prepared, recorded: Array(recorded))
         guard let data = try? JSONEncoder().encode(s) else { return }
         try? data.write(to: fileURL, options: .atomic)
         var url = fileURL
@@ -149,6 +154,63 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return (c[0], c[1])
     }
 
+    /// حالة الدرس لكل حصة (`slotKey`): مُعدّة أو لا، من آخر قراءة لأسبوعها (`planWeek`). بلا قيمة = لم يُقرأ أسبوعها.
+    @Published private(set) var prepared: [String: Bool] = [:]
+    /// الحصص المرصود حضورها (`slotKey`)، من «تحديث الحالة» أو من حفظ التطبيق.
+    @Published private(set) var recorded: Set<String> = []
+
+    /// «٢٠٢٦-١٢-٢٨-٣» بأرقام إنجليزية: تاريخ الحصة ورقمها.
+    static func slotKey(_ date: Date, _ slot: Int) -> String {
+        let c = Weekdays.calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d-%d", c.year ?? 0, c.month ?? 0, c.day ?? 0, slot)
+    }
+
+    func isPrepared(_ date: Date, _ slot: Int?) -> Bool? {
+        slot.flatMap { prepared[Self.slotKey(date, $0)] }
+    }
+
+    func isRecorded(_ date: Date, _ slot: Int) -> Bool {
+        recorded.contains(Self.slotKey(date, slot))
+            || (Calendar.current.isDateInToday(date) && todaysLessons.contains { $0.slot == slot && isRecorded($0) })
+    }
+
+    /// أسبوع مقروء من مدرستي يحل محل المحفوظ له، وما مضى عليه شهران يُحذف.
+    private func notePrepared(_ cards: [PrepCard], week: Date) {
+        guard !cards.isEmpty else { return }
+        let sun = Self.sunday(of: week)
+        func date(_ n: Int) -> Date { Weekdays.calendar.date(byAdding: .day, value: n, to: sun) ?? sun }
+        let old = Self.slotKey(Date().addingTimeInterval(-60 * 86400), 0)
+        let days = Set((0..<7).map { Self.slotKey(date($0), 0).dropLast(2) })
+        var all = prepared.filter { $0.key > old && !days.contains($0.key.prefix(10)) }
+        for c in cards { all[Self.slotKey(date(c.day), c.slot)] = c.state == "prepared" }
+        prepared = all
+        recorded = recorded.filter { $0 > old }
+    }
+
+    /// بعد «حفظ و إنهاء» من «تحضير الأسبوع».
+    func markPrepared(_ c: PrepCard, week: Date) {
+        guard let d = Weekdays.calendar.date(byAdding: .day, value: c.day, to: Self.sunday(of: week)) else { return }
+        prepared[Self.slotKey(d, c.slot)] = true
+        save()
+    }
+
+    /// «تحديث الحالة» في صفحة الأسبوع: المُعدّ من الدروس، والمرصود حضوره حتى اليوم. قراءة فقط.
+    func refreshWeek(of date: Date) async throws {
+        busy = true
+        defer { busy = false }
+        if try await planWeek(of: date).isEmpty {
+            throw MadrasatiError.failed(tr("لا توجد حصص في هذا الأسبوع", "No lessons this week"))
+        }
+        let sun = Self.sunday(of: date)
+        let past = (0..<5).compactMap { Weekdays.calendar.date(byAdding: .day, value: $0, to: sun) }.filter { $0 <= Date() }
+        guard !past.isEmpty else { return }
+        try await openTimetable()
+        for (d, r) in zip(past, try await getCalMany(past)) {
+            for l in r.rows.compactMap(Self.lesson) where l.hasAttendance { recorded.insert(Self.slotKey(d, l.slot)) }
+        }
+        save()
+    }
+
     private var absentToday: [String: [String]] = [:]
 
     /// أرقام الطلاب الذين حددهم المعلم غائبين في حصة سابقة اليوم للفصل نفسه.
@@ -160,6 +222,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// بعد نجاح الحفظ: الحصة مُحضّرة، مع عدد الحاضرين والغائبين (أرقام فقط، بلا أسماء).
     func markRecorded(_ l: MLesson, present: Int, absent: Int, absentIds: [String]) {
         attendance[l.id] = [present, absent]
+        if let d = Self.lessonDate(l) { recorded.insert(Self.slotKey(d, l.slot)) }
         absentToday[l.classRoomId] = absentIds
         if let i = lessons.firstIndex(where: { $0.id == l.id }) { lessons[i].hasAttendance = true }
         save()
@@ -1280,6 +1343,7 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         let cards = plan?.cards ?? []
         for (k, v) in plan?.trees ?? [:] where !v.isEmpty { lessonTrees[k] = v }
         if !fresh, !(plan?.trees ?? [:]).isEmpty { treesDate = Date() }
+        notePrepared(cards, week: date)
         save()
         note("إعداد الدرس: الأسبوع \(info?.week ?? 0) — \(cards.count) حصة، \(cards.filter { $0.state == "new" }.count) بانتظار الإعداد")
         return cards
