@@ -28,6 +28,17 @@ enum SessionKeeper {
         return "حفظ الجلسة: \(kept) لأسبوع، \(skipped) لم تُحفظ، مايكروسوفت \(microsoft ? "باقٍ" : "مؤقت")"
     }
 
+    /// صفحة «مدرستك غير مفعلة»: كوكي الدخول باقٍ لكن خادم مدرستي أنهى الجلسة (تظهر بدل لوحة الحساب، وفيها رابط
+    /// الخروج فتبدو داخل الحساب).
+    static func isBroken(_ url: URL?) -> Bool {
+        url?.path.lowercased().contains("/errors/modulenotadded") == true
+    }
+
+    /// يمسح كوكيز مدرستي وحدها، فتظهر صفحة الدخول بدل صفحة الخطأ.
+    static func drop(_ store: WKHTTPCookieStore, host: String) async {
+        for c in await store.allCookies() where matches(c.domain, host) { await store.deleteCookie(c) }
+    }
+
     private static func matches(_ domain: String, _ host: String) -> Bool {
         let d = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
         return host == d || host.hasSuffix("." + d)

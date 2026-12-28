@@ -283,10 +283,17 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     func load(_ url: URL) async throws {
         do {
             try await load(URLRequest(url: url))
-        } catch MadrasatiError.notLoggedIn where url != Self.dashboard && !confirming {
+        } catch MadrasatiError.notLoggedIn where url == Self.dashboard {
+            // اللوحة نفسها «مدرستك غير مفعلة»: الجلسة منتهية وكوكيها يمنع ظهور صفحة الدخول.
+            if SessionKeeper.isBroken(webView.url) {
+                note("جلسة منتهية: مُسحت كوكيز مدرستي ويلزم الدخول")
+                await SessionKeeper.drop(webView.configuration.websiteDataStore.httpCookieStore, host: Self.base.host ?? "")
+            }
+            throw MadrasatiError.notLoggedIn
+        } catch MadrasatiError.notLoggedIn where !confirming {
             confirming = true
             defer { confirming = false }
-            try await load(URLRequest(url: Self.dashboard))
+            try await load(Self.dashboard)
             if let sid = schoolIdEnc, try await isTeacherRole() == false { try await switchToTeacher(schoolId: sid) }
             try await load(URLRequest(url: url))
         }
@@ -305,7 +312,8 @@ final class Madrasati: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         parkIfNeeded()
         let began = Date()
         try await loader.load(start)
-        let ok = await sessionActive()
+        let active = await sessionActive()
+        let ok = active && !SessionKeeper.isBroken(webView.url)
         loggedIn = ok
         note("⏱ \(webView.url?.path.split(separator: "/").prefix(3).joined(separator: "/") ?? "؟"): \(String(format: "%.1f", Date().timeIntervalSince(began))) ث")
         if !ok {

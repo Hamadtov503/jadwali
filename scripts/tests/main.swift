@@ -82,6 +82,13 @@ func swiftString(_ name: String) -> String {
               "جلسة \(name): \(String(format: "%.1f", left)) يوم، HttpOnly \(c.first?.isHTTPOnly == true)")
     }
     check(jar.first { $0.name == "other" }?.isSessionOnly == true, "كوكي موقع آخر كما هو")
+    // «مدرستك غير مفعلة» = جلسة منتهية: تُمسح كوكيز مدرستي وحدها.
+    for (p, want) in [("/Errors/ModuleNotAdded", true), ("/errors/modulenotadded", true), ("/Dashboards/Schools", false), ("/Teacher/TimeTable/Index/1", false)] {
+        check(SessionKeeper.isBroken(URL(string: base + p)) == want, "جلسة منتهية؟ \(p): \(want)")
+    }
+    await SessionKeeper.drop(store, host: "127.0.0.1")
+    let rest = await store.allCookies().map(\.name)
+    check(!rest.contains("sid") && !rest.contains("plain") && rest.contains("other"), "مسح جلسة مدرستي وحدها: \(rest)")
     // قائمة الإثراءات: مؤشر تحميل ثم النتيجة، أو بنك فارغ فعلًا.
     let button = "<a class=selectActivity onclick=\"addActivityToLesson('A1')\">x</a>"
     for (name, result, want) in [("إثراء بعد مؤشر تحميل", button, "\"ok\":true"), ("بنك فارغ", "لا توجد نتائج", "لا يوجد إثراء")] {
