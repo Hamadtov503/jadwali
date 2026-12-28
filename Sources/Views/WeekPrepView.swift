@@ -265,6 +265,7 @@ struct WeekPrepView: View {
             do {
                 try await m.prepareCard(c)
                 results[c.id] = .some(nil)
+                m.markPrepared(c, week: sunday)
                 done += 1
             } catch MadrasatiError.notLoggedIn {
                 results[c.id] = .some(tr("انتهت جلسة مدرستي", "The Madrasati session has ended"))

@@ -185,8 +185,11 @@ struct DayView: View {
                                 let row = ClassRow(item: item,
                                                    state: rowState(start: item.start, end: item.end, isToday: isToday, now: now),
                                                    now: now,
-                                                   done: isToday && isTeacher && !store.isExample
-                                                       && madrasati.todaysLesson(for: item).map { madrasati.isRecorded($0) } == true)
+                                                   done: isTeacher && !store.isExample
+                                                       && (item.period.map { madrasati.isRecorded(Weekdays.date(of: selectedDay, from: refDate), $0) } == true
+                                                           || (isToday && madrasati.todaysLesson(for: item).map { madrasati.isRecorded($0) } == true)),
+                                                   prepared: isTeacher && !store.isExample
+                                                       ? madrasati.isPrepared(Weekdays.date(of: selectedDay, from: refDate), item.period) : nil)
                                 if isToday && isTeacher && !store.isExample {
                                     Button { onLesson(item) } label: { row }
                                         .buttonStyle(.plain)
@@ -408,6 +411,8 @@ struct ClassRow: View {
     let now: Int
     /// حُضّرت في مدرستي اليوم.
     var done = false
+    /// الدرس مُعدّ في مدرستي (nil: غير معروف).
+    var prepared: Bool? = nil
 
     var body: some View {
         Group {
@@ -441,6 +446,12 @@ struct ClassRow: View {
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(Theme.green)
                                     .accessibilityLabel(tr("تم التحضير", "Attendance taken"))
+                            }
+                            if let p = prepared {
+                                Image(systemName: "doc.text.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(p ? Theme.green : Theme.orange)
+                                    .accessibilityLabel(p ? tr("الدرس محضّر", "Lesson prepared") : tr("الدرس غير محضّر", "Lesson not prepared"))
                             }
                         }
                         let meta = item.meta(knownSubjects: Store.shared.settings.subjects)

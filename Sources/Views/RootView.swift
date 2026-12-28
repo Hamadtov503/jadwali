@@ -72,7 +72,8 @@ struct RootView: View {
                     } else {
                         WeekView(onTap: { assign($0, $1) },
                                  onClear: { confirmClear = true },
-                                 onPrint: { choosePrint = true })
+                                 onPrint: { choosePrint = true },
+                                 onMessage: { savedMessage = $0 })
                             .id("week-page")
                             .transition(.move(edge: .trailing))
                     }
