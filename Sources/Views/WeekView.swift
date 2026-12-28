@@ -461,6 +461,8 @@ struct WeekView: View {
                         }
                     }
                     .padding(4)
+                    // مكان شريط الحالة تحت الاسم.
+                    .padding(.bottom, prepared(day, period) == nil ? 0 : 4)
                 } else {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(Theme.line, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
@@ -469,17 +471,17 @@ struct WeekView: View {
             .frame(width: w, height: h)
             .overlay(alignment: .bottom) {
                 if item != nil, let p = prepared(day, period) {
-                    Capsule().fill(p ? Theme.green : Theme.orange)
-                        .frame(width: w * 0.55, height: 5)
-                        .padding(.bottom, 5)
+                    (p ? Theme.green : Theme.orange).frame(height: 5)
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 if item != nil, recorded(day, period) {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Theme.green)
-                        .padding(4)
+                        .background(Circle().fill(Theme.surface).padding(1))
+                        .offset(x: Lang.en ? 4 : -4, y: -4)
                 }
             }
             .overlay(

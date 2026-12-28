@@ -185,8 +185,9 @@ struct DayView: View {
                                 let row = ClassRow(item: item,
                                                    state: rowState(start: item.start, end: item.end, isToday: isToday, now: now),
                                                    now: now,
-                                                   done: isToday && isTeacher && !store.isExample
-                                                       && madrasati.todaysLesson(for: item).map { madrasati.isRecorded($0) } == true,
+                                                   done: isTeacher && !store.isExample
+                                                       && (item.period.map { madrasati.isRecorded(Weekdays.date(of: selectedDay, from: refDate), $0) } == true
+                                                           || (isToday && madrasati.todaysLesson(for: item).map { madrasati.isRecorded($0) } == true)),
                                                    prepared: isTeacher && !store.isExample
                                                        ? madrasati.isPrepared(Weekdays.date(of: selectedDay, from: refDate), item.period) : nil)
                                 if isToday && isTeacher && !store.isExample {
